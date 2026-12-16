@@ -1,0 +1,70 @@
+import Foundation
+import ServiceManagement
+import os
+
+private let logger = Logger(subsystem: "com.mrutabs", category: "settings")
+
+public final class AppSettings {
+    public static let overlayDelayOptionsMs = [0, 100, 150, 250]
+    public static let defaultBraveBundleIds: [String] = [
+        "com.brave.Browser",
+        "com.brave.Browser.beta",
+        "com.brave.Browser.nightly"
+    ]
+
+    private enum Keys {
+        static let overlayDelayMs = "overlayDelayMs"
+        static let targetBundleIds = "targetBundleIds"
+    }
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public var overlayDelayMs: Int {
+        get {
+            if defaults.object(forKey: Keys.overlayDelayMs) == nil {
+                return 150
+            }
+            return max(0, defaults.integer(forKey: Keys.overlayDelayMs))
+        }
+        set {
+            defaults.set(max(0, newValue), forKey: Keys.overlayDelayMs)
+        }
+    }
+
+    public var overlayDelaySeconds: TimeInterval {
+        TimeInterval(overlayDelayMs) / 1000.0
+    }
+
+    public var targetBundleIds: Set<String> {
+        get {
+            if let arr = defaults.stringArray(forKey: Keys.targetBundleIds), !arr.isEmpty {
+                return Set(arr)
+            }
+            return Set(Self.defaultBraveBundleIds)
+        }
+        set {
+            defaults.set(Array(newValue), forKey: Keys.targetBundleIds)
+        }
+    }
+
+    public var launchAtLogin: Bool {
+        get {
+            SMAppService.mainApp.status == .enabled
+        }
+        set {
+            do {
+                if newValue {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+            } catch {
+                logger.error("Failed to update Launch at Login (\(newValue)): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+}

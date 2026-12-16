@@ -1,8 +1,11 @@
-import Foundation
+import AppKit
 
 @main
 struct MRUTabsAppMain {
     static func main() {
-        // Placeholder for M0 scaffold
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
     }
 }
