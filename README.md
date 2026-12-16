@@ -16,7 +16,7 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 2. **`mrutabs-relay`** (`native/Sources/MRUTabsRelay`): Lightweight native messaging host bundled inside `MRUTabs.app/Contents/MacOS/mrutabs-relay`. Bridges Chrome Native Messaging framing (stdin/stdout) ↔ NDJSON (Unix socket) and auto-launches `MRUTabs.app` if needed.
 3. **Extension (MV3)** (`extension/`): Tracks tab MRU order (persisted to `chrome.storage.session`), takes per-window snapshots on `begin`, activates tabs on `commit`, and streams 32px favicons via `/_favicon/`.
 
-See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the full IPC wire protocol.
+See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the full IPC wire protocol, and [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md) for macOS 27 permission details, troubleshooting, and known pitfalls.
 
 ## Requirements
 

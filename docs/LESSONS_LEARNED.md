@@ -1,0 +1,93 @@
+# Lessons Learned & Troubleshooting Guide (For Future Agents)
+
+This document records the real issues encountered while building and running **MRU Tabs** on macOS (including **macOS 27**), along with root causes, diagnostic commands, and permanent fixes. Read this before modifying event tapping, permissions, routing, or build scripts.
+
+---
+
+## 1. macOS 27 Per-App Permissions: `CGEvent.tapCreateForPid` vs `.cgSessionEventTap`
+
+- **Symptom:**
+  - `AXIsProcessTrusted` returns `true` and `CGEvent.tapCreate(tap: .cgSessionEventTap, options: .defaultTap, ...)` returns a valid port (`enabled=true`), yet `eventTapCallback` receives **0 keyboard events** in Brave.
+  - Brave's built-in `Ctrl+Tab` continues to handle the shortcut.
+- **Root Cause:**
+  - On macOS 27+, global **Accessibility** (*Privacy & Security → Accessibility / Trợ năng*) is restricted to designated assistive apps (screen readers, dictation tools) and no longer lets arbitrary apps be added.
+  - Instead, users grant per-app control under **Privacy & Security → Override System & App Protections** (*Ghi đè biện pháp bảo vệ hệ thống & ứng dụng*) → add `MRUTabs.app` and allow it to control **Brave**.
+  - With per-app Brave permission only, WindowServer does **not** deliver Brave's keyboard events to a global `.cgSessionEventTap`.
+- **Fix (in `EventTapController.swift` & `AppDelegate.swift`):**
+  - Attach the event tap directly to Brave's PID via **`CGEvent.tapCreateForPid(pid: bravePid, place: .headInsertEventTap, options: .defaultTap, ...)`**.
+  - Re-attach automatically in `updateFrontmost` whenever Brave launches or restarts with a new PID.
+  - Only fall back to `.cgSessionEventTap` if `tapCreateForPid` returns `nil`.
+  - **Bonus:** Other apps on the system are never tapped at all.
+- **Rule for future agents:** Do **not** revert `EventTapController` back to `.cgSessionEventTap`-only.
+
+---
+
+## 2. Extension Focus Race & `Clients: 1 (none focused)` Fail-Open
+
+- **Symptom:**
+  - Extension popup shows `connected`, menu bar shows `Accessibility: Granted`, `Clients: 1 (none focused)`, and `Ctrl+Tab` falls through to Brave.
+- **Root Cause:**
+  1. In `extension/src/background.js`, `chrome.windows.onFocusChanged` previously `await`ed `chrome.storage.session` and `chrome.tabs.query` *before* calling `nativeClient.send({ type: "focus", ... })`. Rapid macOS `WINDOW_ID_NONE` ↔ `windowId` transitions could complete out of order and leave `focused: false`.
+  2. In `native/Sources/MRUTabsApp/ClientRegistry.swift`, `targetClientId()` previously returned `nil` whenever no client had `focused == true`. Transient `WINDOW_ID_NONE` events on macOS (e.g., clicking menu bar, closing popups, switching Spaces) caused unnecessary fail-open even when Brave was frontmost and only 1 profile was connected.
+- **Fix:**
+  - Send `{ type: "focus", focused, windowId }` **synchronously** at the start of `chrome.windows.onFocusChanged` (before any `await`).
+  - Self-heal focus state inside `chrome.tabs.onActivated` if `!focusState.focused`.
+  - In `ClientRegistry.targetClientId()`: prefer `focused == true` (latest `lastFocusChange`), then fall back to the sole connected client (when `clients.count == 1`), or the client with the most recent `lastFocusedAt`.
+  - Still **fail open** when `0` clients are connected or Brave is not frontmost.
+
+---
+
+## 3. `host_not_found` (`Specified native messaging host not found.`)
+
+- **Symptom:**
+  - Extension popup shows `Native Host: host_not_found` with `Specified native messaging host not found.`
+- **Root Cause:**
+  - Unpacked extension was loaded in Brave before `./scripts/install.sh` created `~/Applications/MRUTabs.app` and `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mrutabs.relay.json` (or `allowed_origins` Extension ID did not match `extension/.extension-id`).
+- **Fix:**
+  - Always run `./scripts/install.sh` (which generates `extension/key.pem` & `extension/.extension-id` if missing, installs `~/Applications/MRUTabs.app`, writes the native messaging host manifest with absolute `path` and trailing `/` in `allowed_origins`, and launches the app).
+  - Then click **Reconnect** in the extension popup.
+
+---
+
+## 4. macOS `/bin/bash` 3.2 + `set -u` Fails on Empty Array Expansion
+
+- **Symptom:**
+  - `./scripts/build-app.sh` fails with `EXTRA_FLAGS[@]: unbound variable` when `SWIFT_BUILD_FLAGS` is unset.
+- **Root Cause:**
+  - macOS ships `/bin/bash` 3.2, where `"${ARR[@]}"` triggers `unbound variable` under `set -u` when `ARR` is empty.
+- **Fix:**
+  - Always expand optional arrays as `${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"}` in scripts under `scripts/`.
+
+---
+
+## 5. SwiftPM Builds Inside Sandboxed Environments
+
+- **Symptom:**
+  - `swift build` / `swift test` fails with:
+    `error opening '/var/folders/.../C/clang/ModuleCache/...' for output: Operation not permitted`.
+- **Root Cause:**
+  - `swiftc` writes module caches to Darwin's per-user cache dir (`/var/folders/.../C/...`), which is blocked in sandboxes that only allow workspace + `/tmp`.
+- **Fix:**
+  - Override cache paths to `/tmp` when running sandboxed:
+    ```bash
+    CLANG_MODULE_CACHE_PATH=/tmp/mru-tabs-clang-cache \
+    SWIFTPM_MODULECACHE_OVERRIDE=/tmp/mru-tabs-swift-cache \
+    swift test --package-path native --disable-sandbox \
+      --cache-path /tmp/mru-tabs-spm-cache --scratch-path native/.build
+    ```
+
+---
+
+## 6. Quick Diagnostic & Hygiene Notes
+
+- **`zsh` `log` builtin:** In `zsh`, `log` is a shell builtin. Always invoke `/usr/bin/log`:
+  ```bash
+  /usr/bin/log show --predicate 'subsystem == "com.mrutabs"' --last 5m --info
+  ```
+- **Unified log persistence:** `.info` logs are not reliably persisted by macOS unified logging; use `logger.notice(...)` temporarily when debugging live runs.
+- **Secure Event Input check:** If keyboard events stop reaching the tap globally, check whether another app enabled Secure Input:
+  ```bash
+  ioreg -l -w 0 | grep -i SecureInput
+  ```
+- **Release-mode `AppDelegate` lifetime:** `NSApplication.shared.delegate` is weak; keep `withExtendedLifetime(delegate) { app.run() }` in `native/Sources/MRUTabsApp/main.swift` so release optimizations never deallocate `AppDelegate` early.
+- **Code signing & TCC:** Ad-hoc builds (`SIGN_IDENTITY="-"`) change signature on every rebuild. If you have a local Apple Development certificate, pass `SIGN_IDENTITY="Apple Development: ..."` to `./scripts/install.sh` to avoid re-granting permissions after rebuilds.
