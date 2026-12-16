@@ -1,0 +1,11 @@
+# Secrets & local key material
+extension/key.pem
+extension/.extension-id
+
+# Swift build artifacts
+native/.build/
+native/.swiftpm/
+build/
+
+# macOS
+.DS_Store

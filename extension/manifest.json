@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "MRU Tabs",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjp6qkLIEGkpJ/jGou7mDVR5lH8sW5gCd2DzZdvQYrmcOebptaQZyx7ts096/Lfp4WyftFvdxkf66YLKTOU0VcEOovn0bwWXWbJ1vwWLKByPGqPe5yP/D2LHcg6EeKC8KSCKZTjmZTO4JWI666iyaubSxx0KXMEt+sQ/65kVRv79SAH6qEfG9Dz5QOEdVQk5s3Yg09JJtNpclZpGVSbk5JX4YyMBilhdKPVdsLJeslB3h0ql53uDM7cPrFvCEWhY0+fkVaL45tMrL7f0ZdTfVOUjvzEbNsecTYFBjQfOCiMS88DTbx7XGRzznU9ui4QuJmBvPYyI2Xux/6Mv5Gq+lqQIDAQAB",
+  "description": "Most-recently-used Ctrl+Tab switcher with visual overlay for Brave on macOS.",
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "tabs",
+    "nativeMessaging",
+    "storage",
+    "favicon"
+  ],
+  "action": {
+    "default_popup": "popup/status.html",
+    "default_icon": {
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "incognito": "spanning"
+}
