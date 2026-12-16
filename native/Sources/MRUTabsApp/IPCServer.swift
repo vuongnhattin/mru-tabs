@@ -12,14 +12,19 @@ public final class IPCServer {
     public var onMessage: ((Int, ExtensionMessage) -> Void)?
 
     private let socketURL: URL
+    private let targetBundleIds: Set<String>
     private let queue = DispatchQueue(label: "com.mrutabs.ipc.server")
     private var listenFd: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private var nextClientId: Int = 1
     private var clients: [Int: ClientConnection] = [:]
 
-    public init(socketURL: URL = MRUTabsConstants.socketURL()) {
+    public init(
+        socketURL: URL = MRUTabsConstants.socketURL(),
+        targetBundleIds: Set<String> = Set(AppSettings.defaultTargetBundleIds)
+    ) {
         self.socketURL = socketURL
+        self.targetBundleIds = targetBundleIds
     }
 
     deinit {
@@ -152,7 +157,10 @@ public final class IPCServer {
             let clientId = nextClientId
             nextClientId += 1
 
-            let (browserPid, browserBundleId) = Self.resolvePeerBrowser(fd: clientFd)
+            let (browserPid, browserBundleId) = Self.resolvePeerBrowser(
+                fd: clientFd,
+                targetBundleIds: targetBundleIds
+            )
 
             let conn = ClientConnection(
                 clientId: clientId,
@@ -172,30 +180,42 @@ public final class IPCServer {
         }
     }
 
-    private static func resolvePeerBrowser(fd: Int32) -> (pid_t?, String?) {
+    private static func resolvePeerBrowser(
+        fd: Int32,
+        targetBundleIds: Set<String>
+    ) -> (pid_t?, String?) {
         var peerPid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
         guard Darwin.getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &peerPid, &size) == 0, peerPid > 1 else {
             return (nil, nil)
         }
 
-        var currentPid = peerPid
+        // Start from the relay's parent process so mrutabs-relay's own MRUTabs.app bundle is never matched.
+        guard var currentPid = parentPid(of: peerPid), currentPid > 1 else {
+            return (nil, nil)
+        }
+
+        var fallback: (pid_t, String)? = nil
         for _ in 0..<8 {
             guard currentPid > 1 else { break }
-            if let app = NSRunningApplication(processIdentifier: currentPid),
-               let bundleId = app.bundleIdentifier,
-               !bundleId.isEmpty {
-                return (currentPid, bundleId)
-            }
-            if let bundleId = bundleIdentifierFromExecutablePath(pid: currentPid) {
-                return (currentPid, bundleId)
+            let bundleId = NSRunningApplication(processIdentifier: currentPid)?.bundleIdentifier
+                ?? bundleIdentifierFromExecutablePath(pid: currentPid)
+            if let bundleId,
+               !bundleId.isEmpty,
+               bundleId != MRUTabsConstants.bundleIdentifier {
+                if targetBundleIds.contains(bundleId) {
+                    return (currentPid, bundleId)
+                }
+                if fallback == nil {
+                    fallback = (currentPid, bundleId)
+                }
             }
             guard let ppid = parentPid(of: currentPid), ppid != currentPid else {
                 break
             }
             currentPid = ppid
         }
-        return (nil, nil)
+        return fallback.map { ($0.0, $0.1) } ?? (nil, nil)
     }
 
     private static func parentPid(of pid: pid_t) -> pid_t? {

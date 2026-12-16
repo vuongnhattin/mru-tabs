@@ -10,7 +10,7 @@ private let logger = Logger(subsystem: "com.mrutabs", category: "app")
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = AppSettings()
     private let registry = ClientRegistry()
-    private let ipcServer = IPCServer()
+    private lazy var ipcServer = IPCServer(targetBundleIds: settings.targetBundleIds)
     private let onboarding = OnboardingWindowController()
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
 
