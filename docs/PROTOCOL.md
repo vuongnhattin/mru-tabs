@@ -25,14 +25,14 @@
 |---|---|---|
 | `begin` | `sessionId: number` | Start a switcher session and request a tab snapshot |
 | `commit` | `sessionId: number`, `presses: int` (signed) | Activate tab at `((presses % n) + n) % n` |
-| `closeTab` | `sessionId: number`, `tabId: number` | Close tab in Brave and remove it from the session snapshot |
+| `closeTab` | `sessionId: number`, `tabId: number` | Close tab in the browser and remove it from the session snapshot |
 | `cancel` | `sessionId: number` | Cancel session and discard snapshot |
 
 `presses` is a raw signed counter: `+1` per `Tab`, `-1` per `Shift+Tab`, starting at `+1` (or `-1` if started with `Ctrl+Shift+Tab`). Clicking row `i` in the overlay sends `commit` with `presses = i`. Both app and extension compute `((presses % n) + n) % n`, ensuring commits resolve accurately even before `tabs` arrives at the app.
 
 ## 4. Routing (`ClientRegistry`)
 
-- Each Unix socket connection is a distinct client (`clientId` monotonically increasing).
+- Each Unix socket connection is a distinct client (`clientId` monotonically increasing), attributed to its parent browser process (`browserPid` and `browserBundleId` via `LOCAL_PEERPID` + process ancestry).
 - App tracks `focused`, `lastFocusChange`, and `helloReceived` per client.
-- **Target client** = client with `focused == true` and the most recent `lastFocusChange`.
-- If no target client exists, the app **fails open** and does not swallow `Ctrl+Tab`.
+- **Target client** = within the clients belonging to the frontmost browser (`browserPid` / `browserBundleId`), the client with `focused == true` and the most recent `lastFocusChange` (falling back to the sole client or most recently focused client of that same browser).
+- If no target client exists for the frontmost browser, the app **fails open** and does not swallow `Ctrl+Tab`.

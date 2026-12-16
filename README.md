@@ -1,14 +1,14 @@
-# MRU Tabs for Brave (macOS)
+# MRU Tabs for Brave & Chrome (macOS)
 
-A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activating visual overlay for Brave Browser.
+A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activating visual overlay for Brave Browser and Google Chrome.
 
 ## Features
 
 - **True MRU ordering**: tap `Ctrl+Tab` to jump to the previous tab without flashing the overlay; hold `Ctrl` (>150 ms) to browse the MRU list with favicons, titles, and domains.
 - **Reverse & cancel**: `Ctrl+Shift+Tab` steps backward; `Esc` or any other key cancels without changing tabs; clicking any row switches immediately.
-- **Fail-open design**: if Brave is not frontmost, the extension is disconnected, or Accessibility permission is not granted, `Ctrl+Tab` passes through untouched.
-- **Multi-window & multi-profile**: each Brave profile connects via its own `mrutabs-relay` instance; `MRUTabs.app` routes to whichever profile currently has focus.
-- **Zero-focus-stealing overlay**: uses a non-activating `NSPanel` so Brave keeps keyboard focus and text cursor state intact (including in fullscreen Spaces and `brave://` pages).
+- **Fail-open design**: if Brave/Chrome is not frontmost, the extension is disconnected, or Accessibility permission is not granted, `Ctrl+Tab` passes through untouched.
+- **Multi-window, multi-profile & multi-browser**: each browser profile connects via its own `mrutabs-relay` instance; `MRUTabs.app` routes to whichever browser and profile currently has focus.
+- **Zero-focus-stealing overlay**: uses a non-activating `NSPanel` so the browser keeps keyboard focus and text cursor state intact (including in fullscreen Spaces and `brave://` / `chrome://` pages).
 
 ## Architecture
 
@@ -23,7 +23,7 @@ See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the full IPC wire protocol, and [do
 - macOS 13+
 - Swift 5.9+ (Xcode / Command Line Tools)
 - Node.js 18+ (for extension unit tests)
-- Brave Browser (Release, Beta, or Nightly)
+- Brave Browser (Release, Beta, or Nightly) or Google Chrome (Release, Beta, Dev, or Canary)
 
 ## Install
 
@@ -34,8 +34,8 @@ See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the full IPC wire protocol, and [do
 
 Then:
 1. Grant **Accessibility** permission to **MRU Tabs** in *System Settings → Privacy & Security → Accessibility*.
-2. Open `brave://extensions`, enable **Developer mode**, and **Load unpacked** the `extension/` folder.
-3. *(Recommended)* In `brave://settings`, search *"recently used"* and enable **"Cycle through the most recently used tabs with Ctrl-Tab"** so fail-open fallback also uses MRU order.
+2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
+3. *(Recommended for Brave)* In `brave://settings`, search *"recently used"* and enable **"Cycle through the most recently used tabs with Ctrl-Tab"** so fail-open fallback also uses MRU order.
 
 ### Code signing note
 

@@ -15,6 +15,9 @@ BROWSER_DIRS=(
   "$HOME/Library/Application Support/BraveSoftware/Brave-Browser-Beta"
   "$HOME/Library/Application Support/BraveSoftware/Brave-Browser-Nightly"
   "$HOME/Library/Application Support/Google/Chrome"
+  "$HOME/Library/Application Support/Google/Chrome Beta"
+  "$HOME/Library/Application Support/Google/Chrome Dev"
+  "$HOME/Library/Application Support/Google/Chrome Canary"
 )
 
 for base_dir in "${BROWSER_DIRS[@]}"; do

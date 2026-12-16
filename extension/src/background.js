@@ -80,7 +80,7 @@ async function ensureInitialized() {
         focusState = stored[FOCUS_STORAGE_KEY];
       }
 
-      // Refresh actual current focus state from Brave
+      // Refresh actual current focus state from browser
       try {
         const lastWin = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
         if (lastWin && typeof lastWin.id === "number") {

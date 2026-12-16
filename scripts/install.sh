@@ -48,6 +48,9 @@ BROWSER_DIRS=(
   "$HOME/Library/Application Support/BraveSoftware/Brave-Browser-Beta"
   "$HOME/Library/Application Support/BraveSoftware/Brave-Browser-Nightly"
   "$HOME/Library/Application Support/Google/Chrome"
+  "$HOME/Library/Application Support/Google/Chrome Beta"
+  "$HOME/Library/Application Support/Google/Chrome Dev"
+  "$HOME/Library/Application Support/Google/Chrome Canary"
 )
 
 INSTALLED_HOSTS=0
@@ -79,14 +82,14 @@ Installation complete!
 Next steps:
 1. Grant Accessibility permission to MRU Tabs in:
    System Settings -> Privacy & Security -> Accessibility
-2. Load the extension in Brave:
-   - Open brave://extensions
+2. Load the extension in your browser:
+   - Open brave://extensions (or chrome://extensions)
    - Enable "Developer mode"
    - Click "Load unpacked" and select:
      $EXT_DIR
    - Verify Extension ID matches: $EXT_ID
-   - (Optional) Click Details -> enable "Allow in Private" for Incognito windows
-3. (Recommended) In brave://settings, search "recently used" and enable:
+   - (Optional) Click Details -> enable "Allow in Private" / "Allow in Incognito"
+3. (Recommended) In Brave (brave://settings), search "recently used" and enable:
    "Cycle through the most recently used tabs with Ctrl-Tab"
    so fail-open fallback also uses MRU order.
 EOF
