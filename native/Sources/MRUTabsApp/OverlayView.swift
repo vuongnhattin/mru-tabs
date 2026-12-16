@@ -166,7 +166,7 @@ private struct TabRowView: View {
                             .padding(1)
                     }
                 }
-                .frame(width: 18, height: 18)
+                .frame(width: 16, height: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tab.title.isEmpty ? tab.url : tab.title)
