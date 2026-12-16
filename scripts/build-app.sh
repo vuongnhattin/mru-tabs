@@ -14,10 +14,10 @@ if [[ -n "${SWIFT_BUILD_FLAGS:-}" ]]; then
 fi
 
 echo "==> Building MRUTabs and mrutabs-relay (release)..."
-swift build -c release --package-path "$NATIVE_DIR" --product MRUTabs "${EXTRA_FLAGS[@]}"
-swift build -c release --package-path "$NATIVE_DIR" --product mrutabs-relay "${EXTRA_FLAGS[@]}"
+swift build -c release --package-path "$NATIVE_DIR" --product MRUTabs ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"}
+swift build -c release --package-path "$NATIVE_DIR" --product mrutabs-relay ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"}
 
-BIN_DIR="$(swift build -c release --package-path "$NATIVE_DIR" "${EXTRA_FLAGS[@]}" --show-bin-path)"
+BIN_DIR="$(swift build -c release --package-path "$NATIVE_DIR" ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} --show-bin-path)"
 
 echo "==> Assembling $APP_BUNDLE..."
 rm -rf "$APP_BUNDLE"
