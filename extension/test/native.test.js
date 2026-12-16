@@ -139,3 +139,37 @@ test("NativeClient ignores disconnect reconnect scheduling when disabled", async
   assert.equal(client.reconnectTimer, null);
   assert.equal(client.getStatus().state, "disabled");
 });
+
+test("NativeClient transitions to app_not_running and reconnects immediately on host_ready", async () => {
+  const { badge, ports } = createChromeMock();
+  let helloCount = 0;
+  const client = new NativeClient({
+    onMessage: () => {},
+    getHelloPayload: async () => {
+      helloCount += 1;
+      return { type: "hello", protocol: 1, seq: helloCount };
+    },
+  });
+
+  await client.connect();
+  assert.equal(ports.length, 1);
+  const port = ports[0];
+  assert.equal(port.posted.length, 1);
+
+  port.triggerMessage({ type: "error", message: "app_not_running" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(port.disconnected, false);
+  assert.equal(client.getStatus().state, "app_not_running");
+  assert.equal(client.getStatus().lastError, "MRUTabs.app is not running");
+  assert.equal(badge.text, "OFF");
+  assert.equal(badge.title, "MRU Tabs (App Not Running)");
+
+  port.triggerMessage({ type: "host_ready" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(ports.length, 1);
+  assert.equal(port.posted.length, 2);
+  assert.deepEqual(port.posted[1], { type: "hello", protocol: 1, seq: 2 });
+  assert.equal(client.getStatus().state, "connected");
+  assert.equal(client.getStatus().lastError, "");
+  assert.equal(badge.text, "");
+});

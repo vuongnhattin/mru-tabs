@@ -85,7 +85,8 @@ final class MRUTabsSharedTests: XCTestCase {
             .commit(sessionId: 1, presses: -2),
             .closeTab(sessionId: 1, tabId: 42),
             .cancel(sessionId: 1),
-            .error(sessionId: nil, message: "app_not_running")
+            .error(sessionId: nil, message: "app_not_running"),
+            .hostReady
         ]
 
         for msg in appMessages {

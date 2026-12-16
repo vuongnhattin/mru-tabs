@@ -45,10 +45,12 @@ export class NativeClient {
       if (state === "connected") {
         await chrome.action.setBadgeText({ text: "" });
         await chrome.action.setTitle({ title: "MRU Tabs" });
-      } else if (state === "disabled") {
+      } else if (state === "disabled" || state === "app_not_running") {
         await chrome.action.setBadgeText({ text: "OFF" });
         await chrome.action.setBadgeBackgroundColor({ color: "#6B7280" });
-        await chrome.action.setTitle({ title: "MRU Tabs (Off)" });
+        await chrome.action.setTitle({
+          title: state === "disabled" ? "MRU Tabs (Off)" : "MRU Tabs (App Not Running)",
+        });
       } else {
         await chrome.action.setBadgeText({ text: "!" });
         await chrome.action.setBadgeBackgroundColor({ color: "#D93025" });
@@ -134,6 +136,12 @@ export class NativeClient {
         return;
       }
 
+      if (message && message.type === "host_ready") {
+        this.backoffMs = INITIAL_BACKOFF_MS;
+        void this.#sendHello(port);
+        return;
+      }
+
       if (this.state !== "connected") {
         void this.#setState("connected", "");
       }
@@ -167,12 +175,16 @@ export class NativeClient {
     });
 
     // Send hello immediately on connect
+    await this.#sendHello(port);
+  }
+
+  async #sendHello(port) {
     try {
       const hello = await this.getHelloPayload();
-      if (this.port === port) {
+      if (this.enabled && this.port === port) {
         port.postMessage(hello);
         // Optimistically mark connected once hello posts without error;
-        // onDisconnect will override if the host fails to start.
+        // onDisconnect or app_not_running will override if the host is unavailable.
         await this.#setState("connected", "");
       }
     } catch (err) {

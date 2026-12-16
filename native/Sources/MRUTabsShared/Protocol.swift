@@ -119,6 +119,7 @@ public enum AppMessage: Equatable, Sendable {
     case closeTab(sessionId: Int, tabId: Int)
     case cancel(sessionId: Int)
     case error(sessionId: Int?, message: String)
+    case hostReady
 }
 
 extension AppMessage: Codable {
@@ -153,6 +154,8 @@ extension AppMessage: Codable {
             let sessionId = try container.decodeIfPresent(Int.self, forKey: .sessionId)
             let message = try container.decode(String.self, forKey: .message)
             self = .error(sessionId: sessionId, message: message)
+        case "host_ready":
+            self = .hostReady
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,
@@ -183,6 +186,8 @@ extension AppMessage: Codable {
             try container.encode("error", forKey: .type)
             try container.encodeIfPresent(sessionId, forKey: .sessionId)
             try container.encode(message, forKey: .message)
+        case .hostReady:
+            try container.encode("host_ready", forKey: .type)
         }
     }
 }
