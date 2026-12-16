@@ -18,11 +18,39 @@ This document records the real issues encountered while building and running **M
   - Re-attach automatically in `updateFrontmost` whenever Brave launches or restarts with a new PID.
   - Only fall back to `.cgSessionEventTap` if `tapCreateForPid` returns `nil`.
   - **Bonus:** Other apps on the system are never tapped at all.
-- **Rule for future agents:** Do **not** revert `EventTapController` back to `.cgSessionEventTap`-only.
+- **Rule for future agents:** Do **not** revert `EventTapController` back to `.cgSessionEventTap` or `.cghidEventTap` ahead of `tapCreateForPid` — both global taps return valid ports (`enabled=true`) yet receive 0 Brave events under macOS 27 per-app control.
+- **Startup prompt hygiene:** Call `eventTap.start(forPid: bravePid)` *before* `Permissions.isAccessibilityTrusted(prompt: true)` so per-app Brave users on macOS 27+ are not nagged with an unnecessary global Accessibility prompt, and check `eventTap.isRunning` for menu bar status.
 
 ---
 
-## 2. Extension Focus Race & `Clients: 1 (none focused)` Fail-Open
+## 2. Suppressing Mission Control (`Ctrl+↑` / `Ctrl+↓`) Without a Global HID Tap
+
+- **Symptom:**
+  - While holding `Ctrl` after `Ctrl+Tab`, pressing `↑` or `↓` triggers macOS **Mission Control** / **Application Windows** instead of navigating the overlay.
+- **Root Cause:**
+  - Mission Control (`Ctrl+↑`) and Application Windows (`Ctrl+↓`) are WindowServer **Symbolic Hotkeys** processed *before* events reach Brave's PID tap (`CGEvent.tapCreateForPid`).
+- **Fix (in `SymbolicHotKeySuppressor.swift` & `AppDelegate.swift`):**
+  - Resolve SkyLight's `CGSGetSymbolicHotKeyValue`, `CGSIsSymbolicHotKeyEnabled`, and `CGSSetSymbolicHotKeyEnabled` via `dlsym`.
+  - On session start (`.sendBegin`), temporarily disable only currently-enabled symbolic hotkeys bound to `Ctrl+↑` / `Ctrl+↓` (excluding Cmd/Opt), writing their IDs to `UserDefaults` (`suppressedSymbolicHotKeyIds`) beforehand.
+  - Immediately restore them on `.sendCommit`, `.sendCancel`, `.hideOverlay`, `applicationWillTerminate`, and `recoverOnLaunch()` (crash safety).
+  - Outside an active switcher session, `Ctrl+↑` / `Ctrl+↓` continue to trigger Mission Control normally.
+
+---
+
+## 3. Borderless `NSPanel` Rounded Corners, Hover & Auto-Scroll Gotchas
+
+- **White/rectangular 4-corner bleed on `NSVisualEffectView`:**
+  - Setting `effect.layer?.cornerRadius` alone does not clip `NSVisualEffectView`'s backdrop or window shadow cleanly.
+  - **Fix:** Set `effect.maskImage` to a stretchable rounded-rect `NSImage` (with `capInsets`), set `hostingView.layer?.backgroundColor = NSColor.clear.cgColor`, clip SwiftUI content to the same `cornerRadius`, and call `panel.invalidateShadow()` after `panel.setFrame(...)`.
+- **Hover in a non-activating `NSPanel`:**
+  - Set `panel.acceptsMouseMovedEvents = true` so SwiftUI `.onHover` receives hover updates without stealing focus from Brave.
+- **Auto-scroll in `ScrollViewReader`:**
+  - `LazyVStack` + conflicting `.id(index)` inside `ForEach(..., id: \.element.tabId)` fails to scroll off-screen rows on macOS.
+  - **Fix:** Use `VStack` and call `proxy.scrollTo(tab.tabId, anchor: ...)` matching the `ForEach` identity on `.onAppear`, `.onChange(of: selectedIndex)`, and `.onChange(of: tabs.count)`.
+
+---
+
+## 4. Extension Focus Race & `Clients: 1 (none focused)` Fail-Open
 
 - **Symptom:**
   - Extension popup shows `connected`, menu bar shows `Accessibility: Granted`, `Clients: 1 (none focused)`, and `Ctrl+Tab` falls through to Brave.
@@ -37,7 +65,7 @@ This document records the real issues encountered while building and running **M
 
 ---
 
-## 3. `host_not_found` (`Specified native messaging host not found.`)
+## 5. `host_not_found` (`Specified native messaging host not found.`)
 
 - **Symptom:**
   - Extension popup shows `Native Host: host_not_found` with `Specified native messaging host not found.`
@@ -49,7 +77,7 @@ This document records the real issues encountered while building and running **M
 
 ---
 
-## 4. macOS `/bin/bash` 3.2 + `set -u` Fails on Empty Array Expansion
+## 6. macOS `/bin/bash` 3.2 + `set -u` Fails on Empty Array Expansion
 
 - **Symptom:**
   - `./scripts/build-app.sh` fails with `EXTRA_FLAGS[@]: unbound variable` when `SWIFT_BUILD_FLAGS` is unset.
@@ -60,7 +88,7 @@ This document records the real issues encountered while building and running **M
 
 ---
 
-## 5. SwiftPM Builds Inside Sandboxed Environments
+## 7. SwiftPM Builds Inside Sandboxed Environments
 
 - **Symptom:**
   - `swift build` / `swift test` fails with:
@@ -78,7 +106,7 @@ This document records the real issues encountered while building and running **M
 
 ---
 
-## 6. Quick Diagnostic & Hygiene Notes
+## 8. Quick Diagnostic & Hygiene Notes
 
 - **`zsh` `log` builtin:** In `zsh`, `log` is a shell builtin. Always invoke `/usr/bin/log`:
   ```bash

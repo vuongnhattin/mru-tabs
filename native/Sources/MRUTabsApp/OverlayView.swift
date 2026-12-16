@@ -5,6 +5,7 @@ import SwiftUI
 public final class OverlayViewModel: ObservableObject {
     @Published public var tabs: [TabItem] = []
     @Published public var selectedIndex: Int? = nil
+    @Published public var hoveredTabId: Int? = nil
     @Published public var icons: [Int: NSImage] = [:]
     @Published public var isLoading: Bool = true
 
@@ -13,6 +14,7 @@ public final class OverlayViewModel: ObservableObject {
     public func reset() {
         tabs = []
         selectedIndex = nil
+        hoveredTabId = nil
         icons = [:]
         isLoading = true
     }
@@ -21,14 +23,21 @@ public final class OverlayViewModel: ObservableObject {
 public struct OverlayView: View {
     @ObservedObject public var model: OverlayViewModel
     public let onSelectRow: (Int) -> Void
+    public let onCloseTab: (Int) -> Void
 
     private static let rowHeight: CGFloat = 42
     private static let maxVisibleRows: Int = 12
     private static let panelWidth: CGFloat = 560
+    private static let cornerRadius: CGFloat = 12
 
-    public init(model: OverlayViewModel, onSelectRow: @escaping (Int) -> Void) {
+    public init(
+        model: OverlayViewModel,
+        onSelectRow: @escaping (Int) -> Void,
+        onCloseTab: @escaping (Int) -> Void
+    ) {
         self.model = model
         self.onSelectRow = onSelectRow
+        self.onCloseTab = onCloseTab
     }
 
     public var body: some View {
@@ -44,18 +53,27 @@ public struct OverlayView: View {
                 .frame(width: Self.panelWidth, height: 64)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: model.tabs.count > Self.maxVisibleRows) {
-                        LazyVStack(spacing: 2) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 2) {
                             ForEach(Array(model.tabs.enumerated()), id: \.element.tabId) { index, tab in
                                 TabRowView(
                                     tab: tab,
                                     icon: model.icons[tab.tabId],
-                                    isSelected: model.selectedIndex == index
+                                    isSelected: model.selectedIndex == index,
+                                    isHovered: model.hoveredTabId == tab.tabId,
+                                    onSelect: {
+                                        onSelectRow(index)
+                                    },
+                                    onClose: {
+                                        onCloseTab(tab.tabId)
+                                    }
                                 )
-                                .id(index)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    onSelectRow(index)
+                                .onHover { hovering in
+                                    if hovering {
+                                        model.hoveredTabId = tab.tabId
+                                    } else if model.hoveredTabId == tab.tabId {
+                                        model.hoveredTabId = nil
+                                    }
                                 }
                             }
                         }
@@ -68,14 +86,40 @@ public struct OverlayView: View {
                             CGFloat(Self.maxVisibleRows) * Self.rowHeight + 16
                         )
                     )
+                    .onAppear {
+                        DispatchQueue.main.async {
+                            scrollToSelected(proxy: proxy, index: model.selectedIndex)
+                        }
+                    }
                     .onChange(of: model.selectedIndex) { newIndex in
-                        guard let idx = newIndex else { return }
-                        proxy.scrollTo(idx, anchor: nil)
+                        scrollToSelected(proxy: proxy, index: newIndex)
+                    }
+                    .onChange(of: model.tabs.count) { _ in
+                        scrollToSelected(proxy: proxy, index: model.selectedIndex)
                     }
                 }
             }
         }
         .background(Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+        )
+    }
+
+    private func scrollToSelected(proxy: ScrollViewProxy, index: Int?) {
+        guard let idx = index, model.tabs.indices.contains(idx) else { return }
+        let targetId = model.tabs[idx].tabId
+        let anchor: UnitPoint
+        if idx == 0 {
+            anchor = .top
+        } else if idx == model.tabs.count - 1 {
+            anchor = .bottom
+        } else {
+            anchor = .center
+        }
+        proxy.scrollTo(targetId, anchor: anchor)
     }
 }
 
@@ -83,49 +127,90 @@ private struct TabRowView: View {
     let tab: TabItem
     let icon: NSImage?
     let isSelected: Bool
+    let isHovered: Bool
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    @State private var isCloseHovered: Bool = false
+
+    private var rowFillColor: Color {
+        if isSelected {
+            return Color.accentColor.opacity(isHovered ? 0.34 : 0.28)
+        }
+        if isHovered {
+            return Color.primary.opacity(0.08)
+        }
+        return Color.clear
+    }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                if let icon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                } else {
-                    Image(systemName: "globe")
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .foregroundStyle(.secondary)
-                        .padding(1)
+        HStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Group {
+                    if let icon {
+                        Image(nsImage: icon)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                    } else {
+                        Image(systemName: "globe")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .foregroundStyle(.secondary)
+                            .padding(1)
+                    }
                 }
-            }
-            .frame(width: 18, height: 18)
+                .frame(width: 18, height: 18)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(tab.title.isEmpty ? tab.url : tab.title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.92))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                if !tab.displayDomain.isEmpty {
-                    Text(tab.displayDomain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tab.title.isEmpty ? tab.url : tab.title)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.92))
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .truncationMode(.middle)
+
+                    if !tab.displayDomain.isEmpty {
+                        Text(tab.displayDomain)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
+
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onSelect()
             }
 
-            Spacer(minLength: 0)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isCloseHovered ? Color.primary : Color.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        Circle()
+                            .fill(isCloseHovered ? Color.primary.opacity(0.16) : Color.clear)
+                    )
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isHovered || isSelected ? 1.0 : 0.45)
+            .onHover { hovering in
+                isCloseHovered = hovering
+            }
+            .help("Close tab (Ctrl+W)")
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
         .padding(.vertical, 5)
         .frame(height: 40)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isSelected ? Color.accentColor.opacity(0.28) : Color.clear)
+                .fill(rowFillColor)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)

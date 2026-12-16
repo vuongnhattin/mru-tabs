@@ -12,6 +12,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let registry = ClientRegistry()
     private let ipcServer = IPCServer()
     private let onboarding = OnboardingWindowController()
+    private let hotKeySuppressor = SymbolicHotKeySuppressor()
 
     private let stateLock = OSAllocatedUnfairLock()
     private var session: SwitcherSession
@@ -34,10 +35,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        hotKeySuppressor.recoverOnLaunch()
 
         overlayController = OverlayController()
         overlayController.onRowClicked = { [weak self] index in
             self?.handleEventAndDispatch(.overlayRowClicked(index))
+        }
+        overlayController.onCloseTab = { [weak self] tabId in
+            self?.handleEventAndDispatch(.overlayCloseClicked(tabId: tabId))
         }
 
         setupStatusItem()
@@ -47,6 +52,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        hotKeySuppressor.restore()
         accessibilityRetryTimer?.invalidate()
         stopWatchdog()
         eventTap?.stop()
@@ -73,16 +79,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func rebuildMenu() {
         statusMenu.removeAllItems()
 
-        let trusted = Permissions.isAccessibilityTrusted(prompt: false) && eventTap.isRunning
-        let axTitle = trusted ? "Accessibility: Granted" : "Accessibility: Not Granted — Click to Open Settings"
+        let tapRunning = eventTap.isRunning
+        let axTitle = tapRunning ? "Event Tap: Active" : "Permission Required — Click to Open Settings"
         let axItem = NSMenuItem(
             title: axTitle,
-            action: trusted ? nil : #selector(openAccessibilitySettingsAction),
+            action: tapRunning ? nil : #selector(openAccessibilitySettingsAction),
             keyEquivalent: ""
         )
         axItem.target = self
         axItem.image = NSImage(
-            systemSymbolName: trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+            systemSymbolName: tapRunning ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
             accessibilityDescription: nil
         )
         statusMenu.addItem(axItem)
@@ -268,7 +274,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
         case let .tabs(sessionId, tabs):
             let (_, actions) = stateLock.withLock {
-                session.handle(.tabsReceived(sessionId: sessionId, count: tabs.count))
+                session.handle(.tabsReceived(sessionId: sessionId, tabIds: tabs.map(\.tabId)))
             }
             let selectedIndex: Int? = actions.compactMap { action in
                 if case let .updateSelection(idx) = action { return idx }
@@ -324,13 +330,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             }
         ))
 
-        let trusted = Permissions.isAccessibilityTrusted(prompt: true)
         let bravePid = runningBravePid()
-        logger.info("Startup: axTrusted=\(trusted), bravePid=\(bravePid ?? -1)")
         if eventTap.start(forPid: bravePid) {
+            logger.info("Startup: eventTap started (bravePid=\(bravePid ?? -1))")
             return
         }
 
+        let trusted = Permissions.isAccessibilityTrusted(prompt: true)
+        logger.info("Startup: eventTap failed, axTrusted=\(trusted), bravePid=\(bravePid ?? -1)")
         onboarding.show { [weak self] in
             self?.tryStartEventTap()
         }
@@ -378,6 +385,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 stateLock.withLock {
                     activeTargetClientId = targetId
                 }
+                hotKeySuppressor.suppressCtrlArrows()
                 overlayController.resetForNewSession()
                 startWatchdog()
                 if let targetId {
@@ -385,6 +393,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 }
 
             case let .sendCommit(sessionId, presses):
+                hotKeySuppressor.restore()
                 cancelScheduledOverlay()
                 stopWatchdog()
                 let targetId = stateLock.withLock { () -> Int? in
@@ -396,7 +405,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                     ipcServer.send(.commit(sessionId: sessionId, presses: presses), to: targetId)
                 }
 
+            case let .sendCloseTab(sessionId, tabId):
+                let targetId = stateLock.withLock { activeTargetClientId } ?? registry.targetClientId()
+                if let targetId {
+                    ipcServer.send(.closeTab(sessionId: sessionId, tabId: tabId), to: targetId)
+                }
+
             case let .sendCancel(sessionId):
+                hotKeySuppressor.restore()
                 cancelScheduledOverlay()
                 stopWatchdog()
                 let targetId = stateLock.withLock { () -> Int? in
@@ -422,9 +438,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             case let .updateSelection(index):
                 overlayController.updateSelection(index)
 
+            case let .removeTab(tabId, newSelectedIndex):
+                overlayController.removeTab(tabId: tabId, selectedIndex: newSelectedIndex)
+
             case .hideOverlay:
+                hotKeySuppressor.restore()
                 cancelScheduledOverlay()
                 stopWatchdog()
+                stateLock.withLock {
+                    if !session.isActive {
+                        activeTargetClientId = nil
+                    }
+                }
                 overlayController.hide()
             }
         }

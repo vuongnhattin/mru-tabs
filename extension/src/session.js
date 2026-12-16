@@ -56,6 +56,7 @@ export class SessionManager {
       this.snapshots.set(sessionId, {
         windowId,
         tabs,
+        didCloseTab: false,
         createdAt: Date.now(),
       });
 
@@ -88,6 +89,27 @@ export class SessionManager {
   }
 
   /**
+   * Handle `closeTab { sessionId, tabId }` from the native app.
+   * @param {number} sessionId
+   * @param {number} tabId
+   */
+  async closeTab(sessionId, tabId) {
+    this.pruneExpired();
+    const snapshot = this.snapshots.get(sessionId);
+    if (snapshot) {
+      snapshot.tabs = snapshot.tabs.filter((t) => t.tabId !== tabId);
+      snapshot.didCloseTab = true;
+    }
+
+    try {
+      await chrome.tabs.remove(tabId);
+    } catch (err) {
+      // Tab may already be closed — fail gracefully
+      console.warn("[MRU Tabs] tabs.remove failed:", err);
+    }
+  }
+
+  /**
    * Handle `commit { sessionId, presses }` from the native app.
    * @param {number} sessionId
    * @param {number} presses
@@ -97,12 +119,15 @@ export class SessionManager {
     const snapshot = this.snapshots.get(sessionId);
     this.snapshots.delete(sessionId);
 
-    if (!snapshot || snapshot.tabs.length < 2) {
+    if (!snapshot || snapshot.tabs.length === 0) {
+      return;
+    }
+    if (!snapshot.didCloseTab && snapshot.tabs.length < 2) {
       return;
     }
 
     const index = resolveIndex(presses, snapshot.tabs.length);
-    if (index === null || index === 0) {
+    if (index === null || (!snapshot.didCloseTab && index === 0)) {
       return;
     }
 

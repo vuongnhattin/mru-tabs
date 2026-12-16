@@ -116,6 +116,7 @@ extension ExtensionMessage: Codable {
 public enum AppMessage: Equatable, Sendable {
     case begin(sessionId: Int)
     case commit(sessionId: Int, presses: Int)
+    case closeTab(sessionId: Int, tabId: Int)
     case cancel(sessionId: Int)
     case error(sessionId: Int?, message: String)
 }
@@ -125,6 +126,7 @@ extension AppMessage: Codable {
         case type
         case sessionId
         case presses
+        case tabId
         case message
     }
 
@@ -140,6 +142,10 @@ extension AppMessage: Codable {
             let sessionId = try container.decode(Int.self, forKey: .sessionId)
             let presses = try container.decode(Int.self, forKey: .presses)
             self = .commit(sessionId: sessionId, presses: presses)
+        case "closeTab":
+            let sessionId = try container.decode(Int.self, forKey: .sessionId)
+            let tabId = try container.decode(Int.self, forKey: .tabId)
+            self = .closeTab(sessionId: sessionId, tabId: tabId)
         case "cancel":
             let sessionId = try container.decode(Int.self, forKey: .sessionId)
             self = .cancel(sessionId: sessionId)
@@ -166,6 +172,10 @@ extension AppMessage: Codable {
             try container.encode("commit", forKey: .type)
             try container.encode(sessionId, forKey: .sessionId)
             try container.encode(presses, forKey: .presses)
+        case let .closeTab(sessionId, tabId):
+            try container.encode("closeTab", forKey: .type)
+            try container.encode(sessionId, forKey: .sessionId)
+            try container.encode(tabId, forKey: .tabId)
         case let .cancel(sessionId):
             try container.encode("cancel", forKey: .type)
             try container.encode(sessionId, forKey: .sessionId)

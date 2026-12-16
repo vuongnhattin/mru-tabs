@@ -236,6 +236,26 @@ public final class EventTapController {
                     return Unmanaged.passUnretained(event)
                 }
                 input = .escDown
+            } else if keyCode == Int64(kVK_DownArrow) {
+                if !callbacks.isSessionActive() {
+                    return Unmanaged.passUnretained(event)
+                }
+                input = ctrlOnly ? .arrowDown : .otherKeyDown
+            } else if keyCode == Int64(kVK_UpArrow) {
+                if !callbacks.isSessionActive() {
+                    return Unmanaged.passUnretained(event)
+                }
+                input = ctrlOnly ? .arrowUp : .otherKeyDown
+            } else if keyCode == Int64(kVK_Return) || keyCode == Int64(kVK_ANSI_KeypadEnter) {
+                if !callbacks.isSessionActive() {
+                    return Unmanaged.passUnretained(event)
+                }
+                input = ctrlOnly ? .enterDown : .otherKeyDown
+            } else if keyCode == Int64(kVK_ANSI_W) {
+                if !callbacks.isSessionActive() {
+                    return Unmanaged.passUnretained(event)
+                }
+                input = ctrlOnly ? .closeSelectedTab : .otherKeyDown
             } else {
                 if !callbacks.isSessionActive() {
                     return Unmanaged.passUnretained(event)

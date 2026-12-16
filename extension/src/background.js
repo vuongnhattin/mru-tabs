@@ -129,6 +129,11 @@ async function handleNativeMessage(msg) {
       await sessionManager.commit(msg.sessionId, msg.presses);
       break;
     }
+    case "closeTab": {
+      if (typeof msg.sessionId !== "number" || typeof msg.tabId !== "number") return;
+      await sessionManager.closeTab(msg.sessionId, msg.tabId);
+      break;
+    }
     case "cancel": {
       if (typeof msg.sessionId !== "number") return;
       sessionManager.cancel(msg.sessionId);

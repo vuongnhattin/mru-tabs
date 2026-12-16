@@ -16,6 +16,9 @@ public final class OverlayController {
     private let visualEffectView: NSVisualEffectView
 
     public var onRowClicked: ((Int) -> Void)?
+    public var onCloseTab: ((Int) -> Void)?
+
+    private static let cornerRadius: CGFloat = 12
 
     public init() {
         let panel = NonActivatingPanel(
@@ -37,24 +40,36 @@ public final class OverlayController {
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.ignoresMouseEvents = false
+        panel.acceptsMouseMovedEvents = true
 
         let effect = NSVisualEffectView()
         effect.material = .hudWindow
         effect.blendingMode = .behindWindow
         effect.state = .active
+        effect.maskImage = Self.roundedMaskImage(cornerRadius: Self.cornerRadius)
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = 12
+        effect.layer?.cornerRadius = Self.cornerRadius
+        effect.layer?.cornerCurve = .continuous
         effect.layer?.masksToBounds = true
 
         self.panel = panel
         self.visualEffectView = effect
 
         var onSelect: ((Int) -> Void)?
-        let rootView = OverlayView(model: viewModel) { idx in
-            onSelect?(idx)
-        }
+        var onClose: ((Int) -> Void)?
+        let rootView = OverlayView(
+            model: viewModel,
+            onSelectRow: { idx in
+                onSelect?(idx)
+            },
+            onCloseTab: { tabId in
+                onClose?(tabId)
+            }
+        )
         let hosting = NSHostingView(rootView: rootView)
         hosting.translatesAutoresizingMaskIntoConstraints = false
+        hosting.wantsLayer = true
+        hosting.layer?.backgroundColor = NSColor.clear.cgColor
         self.hostingView = hosting
 
         effect.addSubview(hosting)
@@ -70,6 +85,28 @@ public final class OverlayController {
         onSelect = { [weak self] idx in
             self?.onRowClicked?(idx)
         }
+        onClose = { [weak self] tabId in
+            self?.onCloseTab?(tabId)
+        }
+    }
+
+    private static func roundedMaskImage(cornerRadius: CGFloat) -> NSImage {
+        let edgeLength = 2.0 * cornerRadius + 1.0
+        let size = NSSize(width: edgeLength, height: edgeLength)
+        let image = NSImage(size: size, flipped: false) { rect in
+            let path = NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius)
+            NSColor.black.setFill()
+            path.fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(
+            top: cornerRadius,
+            left: cornerRadius,
+            bottom: cornerRadius,
+            right: cornerRadius
+        )
+        image.resizingMode = .stretch
+        return image
     }
 
     public func resetForNewSession() {
@@ -80,12 +117,23 @@ public final class OverlayController {
     public func setTabs(_ tabs: [TabItem], selectedIndex: Int?) {
         viewModel.tabs = tabs
         viewModel.selectedIndex = selectedIndex
+        viewModel.hoveredTabId = nil
         viewModel.isLoading = false
         resizeAndCenter()
     }
 
     public func updateSelection(_ index: Int?) {
         viewModel.selectedIndex = index
+    }
+
+    public func removeTab(tabId: Int, selectedIndex: Int?) {
+        viewModel.tabs.removeAll { $0.tabId == tabId }
+        viewModel.icons.removeValue(forKey: tabId)
+        if viewModel.hoveredTabId == tabId {
+            viewModel.hoveredTabId = nil
+        }
+        viewModel.selectedIndex = selectedIndex
+        resizeAndCenter()
     }
 
     public func applyIcons(_ rawIcons: [String: String]) {
@@ -106,6 +154,7 @@ public final class OverlayController {
     }
 
     public func hide() {
+        viewModel.hoveredTabId = nil
         panel.orderOut(nil)
     }
 
@@ -125,5 +174,6 @@ public final class OverlayController {
             frame = NSRect(origin: .zero, size: size)
         }
         panel.setFrame(frame, display: true)
+        panel.invalidateShadow()
     }
 }

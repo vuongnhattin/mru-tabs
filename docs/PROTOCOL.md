@@ -25,6 +25,7 @@
 |---|---|---|
 | `begin` | `sessionId: number` | Start a switcher session and request a tab snapshot |
 | `commit` | `sessionId: number`, `presses: int` (signed) | Activate tab at `((presses % n) + n) % n` |
+| `closeTab` | `sessionId: number`, `tabId: number` | Close tab in Brave and remove it from the session snapshot |
 | `cancel` | `sessionId: number` | Cancel session and discard snapshot |
 
 `presses` is a raw signed counter: `+1` per `Tab`, `-1` per `Shift+Tab`, starting at `+1` (or `-1` if started with `Ctrl+Shift+Tab`). Clicking row `i` in the overlay sends `commit` with `presses = i`. Both app and extension compute `((presses % n) + n) % n`, ensuring commits resolve accurately even before `tabs` arrives at the app.

@@ -39,7 +39,7 @@ final class SwitcherSessionTests: XCTestCase {
         // Late showDelayElapsed and tabsReceived are ignored
         let (_, lateShow) = session.handle(.showDelayElapsed(sessionId: 1))
         XCTAssertTrue(lateShow.isEmpty)
-        let (_, lateTabs) = session.handle(.tabsReceived(sessionId: 1, count: 5))
+        let (_, lateTabs) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40, 50]))
         XCTAssertTrue(lateTabs.isEmpty)
     }
 
@@ -47,7 +47,7 @@ final class SwitcherSessionTests: XCTestCase {
         var session = SwitcherSession(overlayDelay: 0.15)
 
         _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
-        let (_, tabsActions) = session.handle(.tabsReceived(sessionId: 1, count: 4))
+        let (_, tabsActions) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
         XCTAssertEqual(tabsActions, [.updateSelection(index: 1)])
 
         // Press Tab twice more -> presses = 3
@@ -78,7 +78,7 @@ final class SwitcherSessionTests: XCTestCase {
         let (d1, _) = session.handle(.tabDown(shift: true, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(d1, .swallow)
 
-        let (_, aTabs) = session.handle(.tabsReceived(sessionId: 1, count: 3))
+        let (_, aTabs) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30]))
         XCTAssertEqual(aTabs, [.updateSelection(index: 2)])
 
         let (_, aCommit) = session.handle(.ctrlReleased)
@@ -108,7 +108,7 @@ final class SwitcherSessionTests: XCTestCase {
 
         // Session 2 begins
         _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
-        let (_, a1) = session.handle(.tabsReceived(sessionId: 1, count: 5))
+        let (_, a1) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40, 50]))
         XCTAssertTrue(a1.isEmpty)
         let (_, a2) = session.handle(.showDelayElapsed(sessionId: 1))
         XCTAssertTrue(a2.isEmpty)
@@ -121,7 +121,7 @@ final class SwitcherSessionTests: XCTestCase {
     func testSingleTabDoesNotShowOverlay() {
         var session = SwitcherSession(overlayDelay: 0.15)
         _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
-        let (_, a1) = session.handle(.tabsReceived(sessionId: 1, count: 1))
+        let (_, a1) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10]))
         XCTAssertTrue(a1.isEmpty)
 
         let (_, a2) = session.handle(.showDelayElapsed(sessionId: 1))
@@ -144,5 +144,90 @@ final class SwitcherSessionTests: XCTestCase {
         let (_, a) = session.handle(.frontmostChangedAwayFromBrave)
         XCTAssertEqual(a, [.sendCancel(sessionId: 1), .hideOverlay])
         XCTAssertEqual(session.state, .idle)
+    }
+
+    func testArrowNavigationAndEnterCommit() {
+        var session = SwitcherSession(overlayDelay: 0)
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
+
+        // Initial selection is index 1 (tab 20)
+        let (dDown, aDown) = session.handle(.arrowDown)
+        XCTAssertEqual(dDown, .swallow)
+        XCTAssertEqual(aDown, [.updateSelection(index: 2)])
+
+        let (dUp, aUp) = session.handle(.arrowUp)
+        XCTAssertEqual(dUp, .swallow)
+        XCTAssertEqual(aUp, [.updateSelection(index: 1)])
+
+        let (dUp2, aUp2) = session.handle(.arrowUp)
+        XCTAssertEqual(dUp2, .swallow)
+        XCTAssertEqual(aUp2, [.updateSelection(index: 0)])
+
+        // Wrap around upward to last tab
+        let (dUp3, aUp3) = session.handle(.arrowUp)
+        XCTAssertEqual(dUp3, .swallow)
+        XCTAssertEqual(aUp3, [.updateSelection(index: 3)])
+
+        // Enter commits and swallows, returning to idle
+        let (dEnter, aEnter) = session.handle(.enterDown)
+        XCTAssertEqual(dEnter, .swallow)
+        XCTAssertEqual(aEnter, [.sendCommit(sessionId: 1, presses: -1), .hideOverlay])
+        XCTAssertEqual(session.state, .idle)
+
+        // Subsequent Ctrl release is a no-op
+        let (dRel, aRel) = session.handle(.ctrlReleased)
+        XCTAssertEqual(dRel, .pass)
+        XCTAssertTrue(aRel.isEmpty)
+    }
+
+    func testCloseSelectedTabWithCtrlW() {
+        var session = SwitcherSession(overlayDelay: 0)
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+
+        // Before tabs arrive, Ctrl+W is swallowed as a no-op
+        let (dEarly, aEarly) = session.handle(.closeSelectedTab)
+        XCTAssertEqual(dEarly, .swallow)
+        XCTAssertTrue(aEarly.isEmpty)
+
+        _ = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30]))
+
+        // Selected index is 1 (tab 20); closing removes 20 and selects index 1 (tab 30)
+        let (d1, a1) = session.handle(.closeSelectedTab)
+        XCTAssertEqual(d1, .swallow)
+        XCTAssertEqual(a1, [.sendCloseTab(sessionId: 1, tabId: 20), .removeTab(tabId: 20, newSelectedIndex: 1)])
+
+        // Closing last tab (tab 30 at index 1) clamps selection to index 0 (tab 10)
+        let (d2, a2) = session.handle(.closeSelectedTab)
+        XCTAssertEqual(d2, .swallow)
+        XCTAssertEqual(a2, [.sendCloseTab(sessionId: 1, tabId: 30), .removeTab(tabId: 30, newSelectedIndex: 0)])
+
+        // Closing final remaining tab (tab 10) hides overlay and ends session
+        let (d3, a3) = session.handle(.closeSelectedTab)
+        XCTAssertEqual(d3, .swallow)
+        XCTAssertEqual(a3, [.sendCloseTab(sessionId: 1, tabId: 10), .removeTab(tabId: 10, newSelectedIndex: nil), .hideOverlay])
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testOverlayCloseClickedAdjustsSelection() {
+        var session = SwitcherSession(overlayDelay: 0)
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
+        // Move to index 2 (tab 30)
+        _ = session.handle(.arrowDown)
+
+        // Close tab after selection (tab 40 at index 3): selection stays index 2 (tab 30)
+        let (d1, a1) = session.handle(.overlayCloseClicked(tabId: 40))
+        XCTAssertEqual(d1, .pass)
+        XCTAssertEqual(a1, [.sendCloseTab(sessionId: 1, tabId: 40), .removeTab(tabId: 40, newSelectedIndex: 2)])
+
+        // Close tab before selection (tab 10 at index 0): selection shifts down to index 1 (still tab 30)
+        let (d2, a2) = session.handle(.overlayCloseClicked(tabId: 10))
+        XCTAssertEqual(d2, .pass)
+        XCTAssertEqual(a2, [.sendCloseTab(sessionId: 1, tabId: 10), .removeTab(tabId: 10, newSelectedIndex: 1)])
+
+        // Releasing Ctrl commits index 1 (tab 30)
+        let (_, aCommit) = session.handle(.ctrlReleased)
+        XCTAssertEqual(aCommit, [.sendCommit(sessionId: 1, presses: 1), .hideOverlay])
     }
 }
