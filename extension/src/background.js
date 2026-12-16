@@ -10,9 +10,11 @@ import { SessionManager } from "./session.js";
 
 const MRU_STORAGE_KEY = "mruTabIds";
 const FOCUS_STORAGE_KEY = "focusState";
+const ENABLED_STORAGE_KEY = "extensionEnabled";
 const PERSIST_DEBOUNCE_MS = 200;
 
 let mruList = [];
+let enabled = true;
 let initialized = false;
 let initPromise = null;
 let persistTimer = null;
@@ -65,7 +67,11 @@ async function ensureInitialized() {
 
   initPromise = (async () => {
     try {
-      const stored = await chrome.storage.session.get([MRU_STORAGE_KEY, FOCUS_STORAGE_KEY]);
+      const [stored, localStored] = await Promise.all([
+        chrome.storage.session.get([MRU_STORAGE_KEY, FOCUS_STORAGE_KEY]),
+        chrome.storage.local.get([ENABLED_STORAGE_KEY]),
+      ]);
+      enabled = localStored[ENABLED_STORAGE_KEY] !== false;
       const persisted = Array.isArray(stored[MRU_STORAGE_KEY]) ? stored[MRU_STORAGE_KEY] : [];
       const openTabs = await chrome.tabs.query({});
       mruList = reconcile(persisted, openTabs);
@@ -108,6 +114,7 @@ async function ensureInitialized() {
 async function handleNativeMessage(msg) {
   if (!msg || typeof msg.type !== "string") return;
   await ensureInitialized();
+  if (!enabled) return;
 
   switch (msg.type) {
     case "begin": {
@@ -226,18 +233,27 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 
 // --- Lifecycle & Popup Messaging ---
 
+function buildStatusResponse() {
+  return {
+    ...nativeClient.getStatus(),
+    enabled,
+    mruCount: mruList.length,
+    focused: focusState.focused,
+    windowId: focusState.windowId,
+  };
+}
+
+async function syncNativeConnection() {
+  await ensureInitialized();
+  await nativeClient.setEnabled(enabled);
+}
+
 chrome.runtime.onStartup.addListener(() => {
-  void (async () => {
-    await ensureInitialized();
-    await nativeClient.connect();
-  })();
+  void syncNativeConnection();
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  void (async () => {
-    await ensureInitialized();
-    await nativeClient.connect();
-  })();
+  void syncNativeConnection();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -246,13 +262,25 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === "getStatus") {
     void (async () => {
       await ensureInitialized();
-      const status = nativeClient.getStatus();
-      sendResponse({
-        ...status,
-        mruCount: mruList.length,
-        focused: focusState.focused,
-        windowId: focusState.windowId,
-      });
+      sendResponse(buildStatusResponse());
+    })();
+    return true;
+  }
+
+  if (message.type === "setEnabled") {
+    void (async () => {
+      await ensureInitialized();
+      enabled = Boolean(message.enabled);
+      try {
+        await chrome.storage.local.set({ [ENABLED_STORAGE_KEY]: enabled });
+      } catch (err) {
+        console.warn("[MRU Tabs] Failed to persist enabled state:", err);
+      }
+      if (!enabled) {
+        sessionManager.clear();
+      }
+      await nativeClient.setEnabled(enabled);
+      sendResponse(buildStatusResponse());
     })();
     return true;
   }
@@ -260,14 +288,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === "reconnect") {
     void (async () => {
       await ensureInitialized();
-      await nativeClient.reconnectNow();
-      const status = nativeClient.getStatus();
-      sendResponse({
-        ...status,
-        mruCount: mruList.length,
-        focused: focusState.focused,
-        windowId: focusState.windowId,
-      });
+      if (enabled) {
+        await nativeClient.reconnectNow();
+      }
+      sendResponse(buildStatusResponse());
     })();
     return true;
   }
@@ -276,7 +300,4 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 // Top-level startup
-void (async () => {
-  await ensureInitialized();
-  await nativeClient.connect();
-})();
+void syncNativeConnection();

@@ -159,4 +159,8 @@ export class SessionManager {
     this.snapshots.delete(sessionId);
     this.pruneExpired();
   }
+
+  clear() {
+    this.snapshots.clear();
+  }
 }
