@@ -1,0 +1,265 @@
+import {
+  moveToFront,
+  appendIfMissing,
+  removeTab,
+  replaceTab,
+  reconcile,
+} from "./mru.js";
+import { NativeClient } from "./native.js";
+import { SessionManager } from "./session.js";
+
+const MRU_STORAGE_KEY = "mruTabIds";
+const FOCUS_STORAGE_KEY = "focusState";
+const PERSIST_DEBOUNCE_MS = 200;
+
+let mruList = [];
+let initialized = false;
+let initPromise = null;
+let persistTimer = null;
+
+let focusState = {
+  focused: false,
+  windowId: null,
+};
+
+const sessionManager = new SessionManager();
+
+const nativeClient = new NativeClient({
+  onMessage: (msg) => {
+    void handleNativeMessage(msg);
+  },
+  getHelloPayload: async () => {
+    await ensureInitialized();
+    const manifest = chrome.runtime.getManifest();
+    return {
+      type: "hello",
+      protocol: 1,
+      extVersion: manifest.version || "0.1.0",
+      focused: focusState.focused,
+      windowId: focusState.windowId,
+    };
+  },
+});
+
+function schedulePersist() {
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+  }
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    void chrome.storage.session.set({ [MRU_STORAGE_KEY]: mruList }).catch(() => {});
+  }, PERSIST_DEBOUNCE_MS);
+}
+
+async function persistFocusState() {
+  try {
+    await chrome.storage.session.set({ [FOCUS_STORAGE_KEY]: focusState });
+  } catch {
+    // Ignore
+  }
+}
+
+async function ensureInitialized() {
+  if (initialized) return;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      const stored = await chrome.storage.session.get([MRU_STORAGE_KEY, FOCUS_STORAGE_KEY]);
+      const persisted = Array.isArray(stored[MRU_STORAGE_KEY]) ? stored[MRU_STORAGE_KEY] : [];
+      const openTabs = await chrome.tabs.query({});
+      mruList = reconcile(persisted, openTabs);
+
+      if (stored[FOCUS_STORAGE_KEY]) {
+        focusState = stored[FOCUS_STORAGE_KEY];
+      }
+
+      // Refresh actual current focus state from Brave
+      try {
+        const lastWin = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+        if (lastWin && typeof lastWin.id === "number") {
+          focusState = {
+            focused: Boolean(lastWin.focused),
+            windowId: lastWin.focused ? lastWin.id : null,
+          };
+          const [activeTab] = await chrome.tabs.query({ windowId: lastWin.id, active: true });
+          if (activeTab && typeof activeTab.id === "number" && lastWin.focused) {
+            mruList = moveToFront(mruList, activeTab.id);
+          }
+        }
+      } catch {
+        // No normal windows open yet
+      }
+
+      await chrome.storage.session.set({
+        [MRU_STORAGE_KEY]: mruList,
+        [FOCUS_STORAGE_KEY]: focusState,
+      });
+    } catch (err) {
+      console.error("[MRU Tabs] Initialization failed:", err);
+    } finally {
+      initialized = true;
+    }
+  })();
+
+  return initPromise;
+}
+
+async function handleNativeMessage(msg) {
+  if (!msg || typeof msg.type !== "string") return;
+  await ensureInitialized();
+
+  switch (msg.type) {
+    case "begin": {
+      if (typeof msg.sessionId !== "number") return;
+      await sessionManager.begin(msg.sessionId, {
+        getFocusedWindowId: () => focusState.windowId,
+        getMruList: async () => {
+          await ensureInitialized();
+          return mruList;
+        },
+        sendMessage: (payload) => {
+          nativeClient.send(payload);
+        },
+      });
+      break;
+    }
+    case "commit": {
+      if (typeof msg.sessionId !== "number" || typeof msg.presses !== "number") return;
+      await sessionManager.commit(msg.sessionId, msg.presses);
+      break;
+    }
+    case "cancel": {
+      if (typeof msg.sessionId !== "number") return;
+      sessionManager.cancel(msg.sessionId);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+// --- Tab & Window Listeners (registered synchronously at top level) ---
+
+chrome.tabs.onActivated.addListener((activeInfo) => {
+  void (async () => {
+    await ensureInitialized();
+    mruList = moveToFront(mruList, activeInfo.tabId);
+    schedulePersist();
+  })();
+});
+
+chrome.tabs.onCreated.addListener((tab) => {
+  void (async () => {
+    await ensureInitialized();
+    if (typeof tab.id === "number") {
+      // Do not bring to front until activated
+      mruList = appendIfMissing(mruList, tab.id);
+      schedulePersist();
+    }
+  })();
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void (async () => {
+    await ensureInitialized();
+    mruList = removeTab(mruList, tabId);
+    schedulePersist();
+  })();
+});
+
+chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+  void (async () => {
+    await ensureInitialized();
+    mruList = replaceTab(mruList, addedTabId, removedTabId);
+    schedulePersist();
+  })();
+});
+
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  void (async () => {
+    await ensureInitialized();
+
+    const focused = windowId !== chrome.windows.WINDOW_ID_NONE;
+    focusState = {
+      focused,
+      windowId: focused ? windowId : null,
+    };
+    await persistFocusState();
+
+    if (focused) {
+      try {
+        const [activeTab] = await chrome.tabs.query({ windowId, active: true });
+        if (activeTab && typeof activeTab.id === "number") {
+          mruList = moveToFront(mruList, activeTab.id);
+          schedulePersist();
+        }
+      } catch {
+        // Window may have closed immediately
+      }
+    }
+
+    nativeClient.send({
+      type: "focus",
+      focused: focusState.focused,
+      windowId: focusState.windowId,
+    });
+  })();
+});
+
+// --- Lifecycle & Popup Messaging ---
+
+chrome.runtime.onStartup.addListener(() => {
+  void (async () => {
+    await ensureInitialized();
+    await nativeClient.connect();
+  })();
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  void (async () => {
+    await ensureInitialized();
+    await nativeClient.connect();
+  })();
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message || typeof message.type !== "string") return false;
+
+  if (message.type === "getStatus") {
+    void (async () => {
+      await ensureInitialized();
+      const status = nativeClient.getStatus();
+      sendResponse({
+        ...status,
+        mruCount: mruList.length,
+        focused: focusState.focused,
+        windowId: focusState.windowId,
+      });
+    })();
+    return true;
+  }
+
+  if (message.type === "reconnect") {
+    void (async () => {
+      await ensureInitialized();
+      await nativeClient.reconnectNow();
+      const status = nativeClient.getStatus();
+      sendResponse({
+        ...status,
+        mruCount: mruList.length,
+        focused: focusState.focused,
+        windowId: focusState.windowId,
+      });
+    })();
+    return true;
+  }
+
+  return false;
+});
+
+// Top-level startup
+void (async () => {
+  await ensureInitialized();
+  await nativeClient.connect();
+})();

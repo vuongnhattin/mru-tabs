@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MRU Tabs Status</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      font-size: 13px;
+    }
+    body {
+      margin: 0;
+      padding: 12px 14px;
+      width: 240px;
+    }
+    h1 {
+      margin: 0 0 10px 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .label {
+      opacity: 0.7;
+    }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.connected {
+      background: #16a34a26;
+      color: #16a34a;
+    }
+    .badge.error {
+      background: #dc262626;
+      color: #dc2626;
+    }
+    .badge.connecting {
+      background: #ca8a0426;
+      color: #ca8a04;
+    }
+    .error-msg {
+      margin: 6px 0 8px 0;
+      font-size: 11px;
+      color: #dc2626;
+      word-break: break-word;
+    }
+    button {
+      margin-top: 8px;
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+      background: transparent;
+      color: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:hover {
+      background: color-mix(in srgb, currentColor 8%, transparent);
+    }
+  </style>
+</head>
+<body>
+  <h1>MRU Tabs</h1>
+  <div class="row">
+    <span class="label">Native Host</span>
+    <span id="status-badge" class="badge connecting">...</span>
+  </div>
+  <div class="row">
+    <span class="label">Tracked Tabs</span>
+    <span id="mru-count">-</span>
+  </div>
+  <div id="error-msg" class="error-msg" hidden></div>
+  <button id="reconnect-btn" type="button">Reconnect</button>
+  <script src="status.js"></script>
+</body>
+</html>
