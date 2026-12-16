@@ -34,11 +34,16 @@ public final class EventTapController {
     private var tapPort: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var tapRunLoop: CFRunLoop?
+    private var attachedPid: pid_t?
     private var swallowedKeyCodes: Set<Int64> = []
     private var lastCtrlDown: Bool = false
 
     public var isRunning: Bool {
         lock.withLock { tapPort != nil }
+    }
+
+    public var currentTargetPid: pid_t? {
+        lock.withLock { attachedPid }
     }
 
     public init(callbacks: Callbacks) {
@@ -49,11 +54,18 @@ public final class EventTapController {
         stop()
     }
 
-    /// Attempts to start the CGEventTap on a dedicated CFRunLoop thread.
-    /// Returns `true` if the tap was created successfully, `false` if Accessibility permission is missing.
+    /// Attaches a per-PID CGEventTap directly to Brave's process.
+    /// On macOS 27+, per-app control ("Override System & App Protections" for Brave)
+    /// allows tapCreateForPid for Brave even without global Accessibility.
+    /// Falls back to `.cgSessionEventTap` if `pid` is nil or `tapCreateForPid` returns nil.
     @discardableResult
-    public func start() -> Bool {
-        if isRunning { return true }
+    public func start(forPid pid: pid_t? = nil) -> Bool {
+        if let pid, isRunning, currentTargetPid == pid {
+            return true
+        }
+        if isRunning {
+            stop()
+        }
 
         let eventMask: CGEventMask =
             (1 << CGEventType.keyDown.rawValue) |
@@ -61,22 +73,52 @@ public final class EventTapController {
             (1 << CGEventType.flagsChanged.rawValue)
 
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
-        guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: eventMask,
-            callback: eventTapCallback,
-            userInfo: userInfo
-        ) else {
-            logger.warning("CGEvent.tapCreate failed (Accessibility permission likely not granted yet)")
+
+        var createdPort: CFMachPort?
+        var modeDesc = ""
+
+        if let pid {
+            if let pidPort = CGEvent.tapCreateForPid(
+                pid: pid,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: eventMask,
+                callback: eventTapCallback,
+                userInfo: userInfo
+            ) {
+                createdPort = pidPort
+                modeDesc = "pid(\(pid))"
+            } else {
+                logger.warning("CGEvent.tapCreateForPid(\(pid)) returned nil; falling back to cgSessionEventTap")
+            }
+        }
+
+        if createdPort == nil {
+            if let sessionPort = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: eventMask,
+                callback: eventTapCallback,
+                userInfo: userInfo
+            ) {
+                createdPort = sessionPort
+                modeDesc = "session"
+            }
+        }
+
+        guard let port = createdPort else {
+            logger.warning("CGEventTap creation failed (pid=\(pid ?? -1))")
             return false
         }
 
+        let finalModeDesc = modeDesc
+        let isPidTap = finalModeDesc.hasPrefix("pid")
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         lock.withLock {
             self.tapPort = port
             self.runLoopSource = source
+            self.attachedPid = isPidTap ? pid : nil
             self.swallowedKeyCodes.removeAll()
             self.lastCtrlDown = CGEventSource.flagsState(.combinedSessionState).contains(.maskControl)
         }
@@ -95,6 +137,8 @@ public final class EventTapController {
                 CFRunLoopAddSource(rl, src, .commonModes)
             }
             CGEvent.tapEnable(tap: port, enable: true)
+            let enabled = CGEvent.tapIsEnabled(tap: port)
+            logger.info("CGEventTap started [\(finalModeDesc, privacy: .public)] enabled=\(enabled)")
             readySem.signal()
             CFRunLoopRun()
         }
@@ -103,7 +147,6 @@ public final class EventTapController {
         thread.start()
         _ = readySem.wait(timeout: .now() + 2.0)
 
-        logger.info("CGEventTap started on dedicated run loop")
         return true
     }
 
@@ -115,6 +158,7 @@ public final class EventTapController {
             tapPort = nil
             runLoopSource = nil
             tapRunLoop = nil
+            attachedPid = nil
             swallowedKeyCodes.removeAll()
             return (p, s, r)
         }
@@ -167,12 +211,26 @@ public final class EventTapController {
 
             let input: InputEvent
             if keyCode == Int64(kVK_Tab) {
+                let brave = callbacks.isBraveFrontmost()
+                let hasClient = callbacks.hasTargetClient()
                 input = .tabDown(
                     shift: shift,
                     ctrlOnly: ctrlOnly,
-                    braveFrontmost: callbacks.isBraveFrontmost(),
-                    hasTargetClient: callbacks.hasTargetClient()
+                    braveFrontmost: brave,
+                    hasTargetClient: hasClient
                 )
+                let (decision, actions) = callbacks.handleEvent(input)
+                logger.debug("Tab keyDown: ctrlOnly=\(ctrlOnly) shift=\(shift) brave=\(brave) hasClient=\(hasClient) decision=\(String(describing: decision), privacy: .public)")
+                if !actions.isEmpty {
+                    callbacks.dispatchActions(actions)
+                }
+                if decision == .swallow {
+                    lock.withLock {
+                        _ = swallowedKeyCodes.insert(keyCode)
+                    }
+                    return nil
+                }
+                return Unmanaged.passUnretained(event)
             } else if keyCode == Int64(kVK_Escape) {
                 if !callbacks.isSessionActive() {
                     return Unmanaged.passUnretained(event)

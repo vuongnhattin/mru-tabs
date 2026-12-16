@@ -190,15 +190,37 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         updateFrontmost(app: app)
     }
 
+    private func runningBravePid() -> pid_t? {
+        let targetIds = settings.targetBundleIds
+        if let front = NSWorkspace.shared.frontmostApplication,
+           let bid = front.bundleIdentifier,
+           targetIds.contains(bid) {
+            return front.processIdentifier
+        }
+        return NSWorkspace.shared.runningApplications
+            .first(where: { app in
+                guard let bid = app.bundleIdentifier else { return false }
+                return targetIds.contains(bid)
+            })?
+            .processIdentifier
+    }
+
     private func updateFrontmost(app: NSRunningApplication?) {
         let bundleId = app?.bundleIdentifier ?? ""
         let targetIds = settings.targetBundleIds
         let nowBrave = targetIds.contains(bundleId)
+        logger.debug("Frontmost app: \(bundleId, privacy: .public) (isBrave=\(nowBrave))")
 
         let wasBrave = stateLock.withLock { () -> Bool in
             let prev = isBraveFrontmost
             isBraveFrontmost = nowBrave
             return prev
+        }
+
+        if nowBrave, let pid = app?.processIdentifier, let tap = eventTap {
+            if !tap.isRunning || tap.currentTargetPid != pid {
+                _ = tap.start(forPid: pid)
+            }
         }
 
         if wasBrave && !nowBrave {
@@ -303,7 +325,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         ))
 
         let trusted = Permissions.isAccessibilityTrusted(prompt: true)
-        if trusted && eventTap.start() {
+        let bravePid = runningBravePid()
+        logger.info("Startup: axTrusted=\(trusted), bravePid=\(bravePid ?? -1)")
+        if eventTap.start(forPid: bravePid) {
             return
         }
 
@@ -321,8 +345,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func tryStartEventTap() {
-        guard Permissions.isAccessibilityTrusted(prompt: false) else { return }
-        if eventTap.start() {
+        if eventTap.start(forPid: runningBravePid()) {
             accessibilityRetryTimer?.invalidate()
             accessibilityRetryTimer = nil
             onboarding.close()
