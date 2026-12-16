@@ -37,6 +37,7 @@ public final class EventTapController {
     private var attachedPid: pid_t?
     private var swallowedKeyCodes: Set<Int64> = []
     private var lastCtrlDown: Bool = false
+    private var lastShiftDown: Bool = false
 
     public var isRunning: Bool {
         lock.withLock { tapPort != nil }
@@ -120,7 +121,9 @@ public final class EventTapController {
             self.runLoopSource = source
             self.attachedPid = isPidTap ? pid : nil
             self.swallowedKeyCodes.removeAll()
-            self.lastCtrlDown = CGEventSource.flagsState(.combinedSessionState).contains(.maskControl)
+            let initialFlags = CGEventSource.flagsState(.combinedSessionState)
+            self.lastCtrlDown = initialFlags.contains(.maskControl)
+            self.lastShiftDown = initialFlags.contains(.maskShift)
         }
 
         let readySem = DispatchSemaphore(value: 0)
@@ -186,15 +189,29 @@ public final class EventTapController {
 
         switch type {
         case .flagsChanged:
-            let ctrlNow = event.flags.contains(.maskControl)
-            let wasCtrlDown = lock.withLock { () -> Bool in
-                let prev = lastCtrlDown
+            let flags = event.flags
+            let ctrlNow = flags.contains(.maskControl)
+            let shiftNow = flags.contains(.maskShift)
+            let (wasCtrlDown, wasShiftDown) = lock.withLock { () -> (Bool, Bool) in
+                let prevCtrl = lastCtrlDown
+                let prevShift = lastShiftDown
                 lastCtrlDown = ctrlNow
-                return prev
+                lastShiftDown = shiftNow
+                return (prevCtrl, prevShift)
             }
             // NEVER swallow flagsChanged
             if !ctrlNow && (wasCtrlDown || callbacks.isSessionActive()) {
                 let (_, actions) = callbacks.handleEvent(.ctrlReleased)
+                if !actions.isEmpty {
+                    callbacks.dispatchActions(actions)
+                }
+            } else if ctrlNow
+                && !wasShiftDown
+                && shiftNow
+                && !flags.contains(.maskCommand)
+                && !flags.contains(.maskAlternate)
+                && callbacks.isSessionActive() {
+                let (_, actions) = callbacks.handleEvent(.shiftDown)
                 if !actions.isEmpty {
                     callbacks.dispatchActions(actions)
                 }

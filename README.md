@@ -5,7 +5,7 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 ## Features
 
 - **True MRU ordering**: tap `Ctrl+Tab` to jump to the previous tab without flashing the overlay; hold `Ctrl` (>150 ms) to browse the MRU list with favicons, titles, and domains.
-- **Reverse & cancel**: `Ctrl+Shift+Tab` steps backward; `Esc` or any other key cancels without changing tabs; clicking any row switches immediately.
+- **Reverse & cancel**: tap `Shift`, `↑`, or `Ctrl+Shift+Tab` to step backward; `Esc` or any other key cancels without changing tabs; clicking any row switches immediately.
 - **Fail-open design**: if Brave/Chrome is not frontmost, the extension is disconnected, or Accessibility permission is not granted, `Ctrl+Tab` passes through untouched.
 - **Multi-window, multi-profile & multi-browser**: each browser profile connects via its own `mrutabs-relay` instance; `MRUTabs.app` routes to whichever browser and profile currently has focus.
 - **Zero-focus-stealing overlay**: uses a non-activating `NSPanel` so the browser keeps keyboard focus and text cursor state intact (including in fullscreen Spaces and `brave://` / `chrome://` pages).

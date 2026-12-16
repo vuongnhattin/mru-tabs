@@ -230,6 +230,37 @@ final class SwitcherSessionTests: XCTestCase {
         let (_, aCommit) = session.handle(.ctrlReleased)
         XCTAssertEqual(aCommit, [.sendCommit(sessionId: 1, presses: 1), .hideOverlay])
     }
+
+    func testShiftPressStepsBackwardWhileSessionActive() {
+        var session = SwitcherSession(overlayDelay: 0)
+
+        // Ignored when idle
+        let (dIdle, aIdle) = session.handle(.shiftDown)
+        XCTAssertEqual(dIdle, .pass)
+        XCTAssertTrue(aIdle.isEmpty)
+        XCTAssertEqual(session.state, .idle)
+
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
+        // Advance to index 2 (tab 30)
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
+
+        // Tap Shift -> steps back to index 1 (tab 20)
+        let (d1, a1) = session.handle(.shiftDown)
+        XCTAssertEqual(d1, .pass)
+        XCTAssertEqual(a1, [.updateSelection(index: 1)])
+
+        // Tap Shift -> index 0 (tab 10)
+        let (_, a2) = session.handle(.shiftDown)
+        XCTAssertEqual(a2, [.updateSelection(index: 0)])
+
+        // Tap Shift -> wraps around to index 3 (tab 40)
+        let (_, a3) = session.handle(.shiftDown)
+        XCTAssertEqual(a3, [.updateSelection(index: 3)])
+
+        let (_, aCommit) = session.handle(.ctrlReleased)
+        XCTAssertEqual(aCommit, [.sendCommit(sessionId: 1, presses: -1), .hideOverlay])
+    }
 }
 
 final class ClientRegistryTests: XCTestCase {

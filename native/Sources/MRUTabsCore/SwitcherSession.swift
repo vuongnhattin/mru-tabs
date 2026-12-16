@@ -5,6 +5,7 @@ public enum InputEvent: Equatable, Sendable {
     case tabUp
     case arrowDown
     case arrowUp
+    case shiftDown
     case enterDown
     case closeSelectedTab
     case escDown
@@ -128,27 +129,14 @@ public struct SwitcherSession: Sendable {
             }
             return (.pass, [])
 
-        case let (.active(sessionId, presses, tabIds, overlayVisible), .arrowDown):
-            let nextPresses = presses + 1
-            state = .active(
-                sessionId: sessionId,
-                presses: nextPresses,
-                tabIds: tabIds,
-                overlayVisible: overlayVisible
-            )
-            let idx = tabIds.flatMap { MRUIndex.resolve(presses: nextPresses, count: $0.count) }
-            return (.swallow, [.updateSelection(index: idx)])
+        case (.active, .arrowDown):
+            return stepSelection(by: 1, decision: .swallow)
 
-        case let (.active(sessionId, presses, tabIds, overlayVisible), .arrowUp):
-            let nextPresses = presses - 1
-            state = .active(
-                sessionId: sessionId,
-                presses: nextPresses,
-                tabIds: tabIds,
-                overlayVisible: overlayVisible
-            )
-            let idx = tabIds.flatMap { MRUIndex.resolve(presses: nextPresses, count: $0.count) }
-            return (.swallow, [.updateSelection(index: idx)])
+        case (.active, .arrowUp):
+            return stepSelection(by: -1, decision: .swallow)
+
+        case (.active, .shiftDown):
+            return stepSelection(by: -1, decision: .pass)
 
         case let (.active(sessionId, presses, _, _), .enterDown):
             state = .idle
@@ -289,5 +277,20 @@ public struct SwitcherSession: Sendable {
                 ]
             )
         }
+    }
+
+    private mutating func stepSelection(by delta: Int, decision: Decision) -> (Decision, [Action]) {
+        guard case let .active(sessionId, presses, tabIds, overlayVisible) = state else {
+            return (decision, [])
+        }
+        let nextPresses = presses + delta
+        state = .active(
+            sessionId: sessionId,
+            presses: nextPresses,
+            tabIds: tabIds,
+            overlayVisible: overlayVisible
+        )
+        let idx = tabIds.flatMap { MRUIndex.resolve(presses: nextPresses, count: $0.count) }
+        return (decision, [.updateSelection(index: idx)])
     }
 }
