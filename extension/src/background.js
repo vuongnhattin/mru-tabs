@@ -142,6 +142,17 @@ async function handleNativeMessage(msg) {
 // --- Tab & Window Listeners (registered synchronously at top level) ---
 
 chrome.tabs.onActivated.addListener((activeInfo) => {
+  if (typeof activeInfo.windowId === "number" && activeInfo.windowId !== chrome.windows.WINDOW_ID_NONE) {
+    if (!focusState.focused || focusState.windowId !== activeInfo.windowId) {
+      focusState = { focused: true, windowId: activeInfo.windowId };
+      nativeClient.send({
+        type: "focus",
+        focused: true,
+        windowId: activeInfo.windowId,
+      });
+      void persistFocusState();
+    }
+  }
   void (async () => {
     await ensureInitialized();
     mruList = moveToFront(mruList, activeInfo.tabId);
@@ -177,14 +188,21 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
 });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
+  const focused = windowId !== chrome.windows.WINDOW_ID_NONE;
+  focusState = {
+    focused,
+    windowId: focused ? windowId : null,
+  };
+
+  // Send focus immediately to avoid async reordering between rapid macOS focus events
+  nativeClient.send({
+    type: "focus",
+    focused: focusState.focused,
+    windowId: focusState.windowId,
+  });
+
   void (async () => {
     await ensureInitialized();
-
-    const focused = windowId !== chrome.windows.WINDOW_ID_NONE;
-    focusState = {
-      focused,
-      windowId: focused ? windowId : null,
-    };
     await persistFocusState();
 
     if (focused) {
@@ -198,12 +216,6 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
         // Window may have closed immediately
       }
     }
-
-    nativeClient.send({
-      type: "focus",
-      focused: focusState.focused,
-      windowId: focusState.windowId,
-    });
   })();
 });
 

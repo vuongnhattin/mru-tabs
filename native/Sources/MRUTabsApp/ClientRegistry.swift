@@ -5,6 +5,7 @@ public struct ClientInfo: Sendable {
     public let clientId: Int
     public var focused: Bool
     public var lastFocusChange: Date
+    public var lastFocusedAt: Date
     public var helloReceived: Bool
     public var extVersion: String?
     public var windowId: Int?
@@ -28,6 +29,7 @@ public final class ClientRegistry: @unchecked Sendable {
                 clientId: clientId,
                 focused: false,
                 lastFocusChange: .distantPast,
+                lastFocusedAt: .distantPast,
                 helloReceived: false,
                 extVersion: nil,
                 windowId: nil
@@ -44,12 +46,14 @@ public final class ClientRegistry: @unchecked Sendable {
     public func handleHello(clientId: Int, extVersion: String, focused: Bool, windowId: Int?) {
         lock.withLock {
             guard var info = clients[clientId] else { return }
+            let now = Date()
             info.helloReceived = true
             info.extVersion = extVersion
             info.focused = focused
             info.windowId = windowId
             if focused {
-                info.lastFocusChange = Date()
+                info.lastFocusChange = now
+                info.lastFocusedAt = now
             }
             clients[clientId] = info
         }
@@ -58,19 +62,33 @@ public final class ClientRegistry: @unchecked Sendable {
     public func handleFocus(clientId: Int, focused: Bool, windowId: Int?) {
         lock.withLock {
             guard var info = clients[clientId] else { return }
+            let now = Date()
             info.focused = focused
             info.windowId = windowId
-            info.lastFocusChange = Date()
+            info.lastFocusChange = now
+            if focused {
+                info.lastFocusedAt = now
+            }
             clients[clientId] = info
         }
     }
 
-    /// Returns the clientId with `focused == true` and the most recent `lastFocusChange`.
+    /// Returns the best target client:
+    /// 1. Client with `focused == true` and the most recent `lastFocusChange`.
+    /// 2. If none currently reports `focused == true` (e.g. transient macOS WINDOW_ID_NONE),
+    ///    falls back to the client that was most recently focused (or the sole connected client).
     public func targetClientId() -> Int? {
         lock.withLock {
-            clients.values
-                .filter { $0.focused }
-                .max(by: { $0.lastFocusChange < $1.lastFocusChange })?
+            if let focused = clients.values
+                .filter({ $0.focused })
+                .max(by: { $0.lastFocusChange < $1.lastFocusChange }) {
+                return focused.clientId
+            }
+            if clients.count == 1 {
+                return clients.values.first?.clientId
+            }
+            return clients.values
+                .max(by: { $0.lastFocusedAt < $1.lastFocusedAt })?
                 .clientId
         }
     }
