@@ -43,7 +43,7 @@ function setCached(key, value) {
 }
 
 /**
- * Fetch a 32px favicon data URL for a page URL via Chromium's /_favicon/ endpoint.
+ * Fetch a 64px favicon data URL for a page URL via Chromium's /_favicon/ endpoint.
  * @param {string} pageUrl
  * @returns {Promise<string | null>}
  */
@@ -55,7 +55,7 @@ export async function fetchFaviconDataUrl(pageUrl) {
 
   try {
     const endpoint = chrome.runtime.getURL(
-      `/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=32`
+      `/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=64`
     );
     const response = await fetch(endpoint);
     if (!response.ok) return null;
