@@ -1,11 +1,20 @@
 const badgeEl = document.getElementById("status-badge");
 const errorMsgEl = document.getElementById("error-msg");
 
+const STATE_LABELS = {
+  connected: "Connected",
+  connecting: "Connecting...",
+  app_not_running: "App Not Running",
+  host_not_found: "Host Not Found",
+  disconnected: "Disconnected",
+  disabled: "Off",
+};
+
 function render(status) {
   if (!status) return;
 
   const state = status.state || "disconnected";
-  badgeEl.textContent = state === "disabled" ? "off" : state;
+  badgeEl.textContent = STATE_LABELS[state] || state;
   badgeEl.className = "badge";
   if (state === "disabled" || state === "app_not_running") {
     badgeEl.classList.add("disabled");
@@ -19,9 +28,12 @@ function render(status) {
 
   if (status.lastError) {
     errorMsgEl.textContent = status.lastError;
+    errorMsgEl.className =
+      state === "app_not_running" ? "error-msg is-muted" : "error-msg is-error";
     errorMsgEl.hidden = false;
   } else {
     errorMsgEl.textContent = "";
+    errorMsgEl.className = "error-msg";
     errorMsgEl.hidden = true;
   }
 }

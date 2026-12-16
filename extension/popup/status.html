@@ -9,60 +9,83 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
       font-size: 13px;
     }
+    * {
+      box-sizing: border-box;
+    }
     body {
       margin: 0;
-      padding: 12px 14px;
-      width: 240px;
+      padding: 14px;
+      width: 280px;
     }
-    h1 {
-      margin: 0 0 10px 0;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    .row {
+    .header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 4px;
+      gap: 10px;
     }
-    .label {
-      opacity: 0.7;
+    h1 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
     .badge {
-      padding: 2px 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
     }
     .badge.connected {
-      background: #16a34a26;
+      background: #16a34a24;
       color: #16a34a;
     }
     .badge.error {
-      background: #dc262626;
+      background: #dc262624;
       color: #dc2626;
     }
     .badge.connecting {
-      background: #ca8a0426;
+      background: #ca8a0424;
       color: #ca8a04;
     }
     .badge.disabled {
       background: color-mix(in srgb, currentColor 12%, transparent);
-      color: color-mix(in srgb, currentColor 65%, transparent);
+      color: color-mix(in srgb, currentColor 70%, transparent);
     }
     .error-msg {
-      margin: 6px 0 0 0;
-      font-size: 11px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    .error-msg.is-error {
+      background: #dc262618;
       color: #dc2626;
-      word-break: break-word;
+    }
+    .error-msg.is-muted {
+      background: color-mix(in srgb, currentColor 8%, transparent);
+      color: color-mix(in srgb, currentColor 75%, transparent);
     }
   </style>
 </head>
 <body>
-  <h1>MRU Tabs</h1>
-  <div class="row">
-    <span class="label">Native Host</span>
-    <span id="status-badge" class="badge connecting">...</span>
+  <div class="header">
+    <h1>MRU Tabs</h1>
+    <span id="status-badge" class="badge connecting">Connecting...</span>
   </div>
   <div id="error-msg" class="error-msg" hidden></div>
   <script src="status.js"></script>
