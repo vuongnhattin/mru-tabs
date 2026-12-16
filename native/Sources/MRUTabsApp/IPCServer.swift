@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import MRUTabsShared
@@ -6,7 +7,7 @@ import os
 private let logger = Logger(subsystem: "com.mrutabs", category: "ipc")
 
 public final class IPCServer {
-    public var onConnect: ((Int) -> Void)?
+    public var onConnect: ((Int, pid_t?, String?) -> Void)?
     public var onDisconnect: ((Int) -> Void)?
     public var onMessage: ((Int, ExtensionMessage) -> Void)?
 
@@ -151,6 +152,8 @@ public final class IPCServer {
             let clientId = nextClientId
             nextClientId += 1
 
+            let (browserPid, browserBundleId) = Self.resolvePeerBrowser(fd: clientFd)
+
             let conn = ClientConnection(
                 clientId: clientId,
                 fd: clientFd,
@@ -163,10 +166,62 @@ public final class IPCServer {
                 }
             )
             clients[clientId] = conn
-            logger.info("Client #\(clientId) connected")
-            onConnect?(clientId)
+            logger.info("Client #\(clientId) connected (browser=\(browserBundleId ?? "unknown", privacy: .public), pid=\(browserPid ?? -1))")
+            onConnect?(clientId, browserPid, browserBundleId)
             conn.start()
         }
+    }
+
+    private static func resolvePeerBrowser(fd: Int32) -> (pid_t?, String?) {
+        var peerPid: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        guard Darwin.getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &peerPid, &size) == 0, peerPid > 1 else {
+            return (nil, nil)
+        }
+
+        var currentPid = peerPid
+        for _ in 0..<8 {
+            guard currentPid > 1 else { break }
+            if let app = NSRunningApplication(processIdentifier: currentPid),
+               let bundleId = app.bundleIdentifier,
+               !bundleId.isEmpty {
+                return (currentPid, bundleId)
+            }
+            if let bundleId = bundleIdentifierFromExecutablePath(pid: currentPid) {
+                return (currentPid, bundleId)
+            }
+            guard let ppid = parentPid(of: currentPid), ppid != currentPid else {
+                break
+            }
+            currentPid = ppid
+        }
+        return (nil, nil)
+    }
+
+    private static func parentPid(of pid: pid_t) -> pid_t? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.size
+        let res = Darwin.sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0)
+        guard res == 0, size > 0 else { return nil }
+        return info.kp_eproc.e_ppid
+    }
+
+    private static func bundleIdentifierFromExecutablePath(pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let len = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard len > 0 else { return nil }
+        let path = String(cString: buffer)
+        var url = URL(fileURLWithPath: path)
+        for _ in 0..<6 {
+            if url.pathExtension == "app" {
+                return Bundle(url: url)?.bundleIdentifier
+            }
+            let parent = url.deletingLastPathComponent()
+            if parent.path == url.path { break }
+            url = parent
+        }
+        return nil
     }
 
     private func removeClient(_ clientId: Int) {

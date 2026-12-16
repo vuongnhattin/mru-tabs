@@ -6,11 +6,22 @@ private let logger = Logger(subsystem: "com.mrutabs", category: "settings")
 
 public final class AppSettings {
     public static let overlayDelayOptionsMs = [0, 100, 150, 250]
-    public static let defaultBraveBundleIds: [String] = [
+    public static let defaultTargetBundleIds: [String] = [
         "com.brave.Browser",
         "com.brave.Browser.beta",
-        "com.brave.Browser.nightly"
+        "com.brave.Browser.nightly",
+        "com.google.Chrome",
+        "com.google.Chrome.beta",
+        "com.google.Chrome.dev",
+        "com.google.Chrome.canary"
     ]
+
+    public static func browserDisplayName(forBundleId bundleId: String?) -> String? {
+        guard let bundleId else { return nil }
+        if bundleId.hasPrefix("com.brave.") { return "Brave" }
+        if bundleId.hasPrefix("com.google.Chrome") { return "Chrome" }
+        return nil
+    }
 
     private enum Keys {
         static let overlayDelayMs = "overlayDelayMs"
@@ -44,7 +55,7 @@ public final class AppSettings {
             if let arr = defaults.stringArray(forKey: Keys.targetBundleIds), !arr.isEmpty {
                 return Set(arr)
             }
-            return Set(Self.defaultBraveBundleIds)
+            return Set(Self.defaultTargetBundleIds)
         }
         set {
             defaults.set(Array(newValue), forKey: Keys.targetBundleIds)

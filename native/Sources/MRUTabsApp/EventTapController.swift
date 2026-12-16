@@ -8,20 +8,20 @@ private let logger = Logger(subsystem: "com.mrutabs", category: "eventtap")
 
 public final class EventTapController {
     public struct Callbacks {
-        public var isBraveFrontmost: () -> Bool
+        public var isBrowserFrontmost: () -> Bool
         public var hasTargetClient: () -> Bool
         public var handleEvent: (InputEvent) -> (Decision, [Action])
         public var dispatchActions: ([Action]) -> Void
         public var isSessionActive: () -> Bool
 
         public init(
-            isBraveFrontmost: @escaping () -> Bool,
+            isBrowserFrontmost: @escaping () -> Bool,
             hasTargetClient: @escaping () -> Bool,
             handleEvent: @escaping (InputEvent) -> (Decision, [Action]),
             dispatchActions: @escaping ([Action]) -> Void,
             isSessionActive: @escaping () -> Bool
         ) {
-            self.isBraveFrontmost = isBraveFrontmost
+            self.isBrowserFrontmost = isBrowserFrontmost
             self.hasTargetClient = hasTargetClient
             self.handleEvent = handleEvent
             self.dispatchActions = dispatchActions
@@ -54,9 +54,9 @@ public final class EventTapController {
         stop()
     }
 
-    /// Attaches a per-PID CGEventTap directly to Brave's process.
-    /// On macOS 27+, per-app control ("Override System & App Protections" for Brave)
-    /// allows tapCreateForPid for Brave even without global Accessibility.
+    /// Attaches a per-PID CGEventTap directly to the frontmost supported browser's process.
+    /// On macOS 27+, per-app control ("Override System & App Protections" for Brave/Chrome)
+    /// allows tapCreateForPid for that browser even without global Accessibility.
     /// Falls back to `.cgSessionEventTap` if `pid` is nil or `tapCreateForPid` returns nil.
     @discardableResult
     public func start(forPid pid: pid_t? = nil) -> Bool {
@@ -211,16 +211,16 @@ public final class EventTapController {
 
             let input: InputEvent
             if keyCode == Int64(kVK_Tab) {
-                let brave = callbacks.isBraveFrontmost()
+                let browserFrontmost = callbacks.isBrowserFrontmost()
                 let hasClient = callbacks.hasTargetClient()
                 input = .tabDown(
                     shift: shift,
                     ctrlOnly: ctrlOnly,
-                    braveFrontmost: brave,
+                    browserFrontmost: browserFrontmost,
                     hasTargetClient: hasClient
                 )
                 let (decision, actions) = callbacks.handleEvent(input)
-                logger.debug("Tab keyDown: ctrlOnly=\(ctrlOnly) shift=\(shift) brave=\(brave) hasClient=\(hasClient) decision=\(String(describing: decision), privacy: .public)")
+                logger.debug("Tab keyDown: ctrlOnly=\(ctrlOnly) shift=\(shift) browser=\(browserFrontmost) hasClient=\(hasClient) decision=\(String(describing: decision), privacy: .public)")
                 if !actions.isEmpty {
                     callbacks.dispatchActions(actions)
                 }

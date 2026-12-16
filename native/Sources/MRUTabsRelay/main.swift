@@ -124,7 +124,7 @@ struct MRUTabsRelayMain {
         while true {
             let n = Darwin.read(STDIN_FILENO, &buf, buf.count)
             if n == 0 {
-                // Brave closed native messaging port
+                // Browser closed native messaging port
                 Darwin.close(fd)
                 exit(0)
             }

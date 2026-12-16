@@ -14,9 +14,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let onboarding = OnboardingWindowController()
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
 
+    private struct FrontmostBrowser: Equatable {
+        let pid: pid_t
+        let bundleId: String
+    }
+
     private let stateLock = OSAllocatedUnfairLock()
     private var session: SwitcherSession
-    private var isBraveFrontmost: Bool = false
+    private var frontmostBrowser: FrontmostBrowser? = nil
     private var activeTargetClientId: Int? = nil
 
     private var eventTap: EventTapController!
@@ -96,9 +101,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let summary = registry.summary()
         let clientsTitle: String
         if summary.totalClients == 0 {
-            clientsTitle = "Clients: 0 (no Brave profile connected)"
+            clientsTitle = "Clients: 0 (no browser profile connected)"
         } else if let focusedId = summary.focusedClientId {
-            clientsTitle = "Clients: \(summary.totalClients) (focused: profile #\(focusedId))"
+            let browserName = AppSettings.browserDisplayName(forBundleId: summary.focusedBrowserBundleId) ?? "profile"
+            clientsTitle = "Clients: \(summary.totalClients) (focused: \(browserName) #\(focusedId))"
         } else {
             clientsTitle = "Clients: \(summary.totalClients) (none focused)"
         }
@@ -132,14 +138,27 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         launchItem.state = settings.launchAtLogin ? .on : .off
         statusMenu.addItem(launchItem)
 
-        // Open Brave Extensions Page
-        let extItem = NSMenuItem(
-            title: "Open Brave Extensions Page",
+        // Open Extensions Page submenu
+        let extensionsMenu = NSMenu()
+        let braveExtItem = NSMenuItem(
+            title: "Brave (brave://extensions)",
             action: #selector(openBraveExtensions),
             keyEquivalent: ""
         )
-        extItem.target = self
-        statusMenu.addItem(extItem)
+        braveExtItem.target = self
+        extensionsMenu.addItem(braveExtItem)
+
+        let chromeExtItem = NSMenuItem(
+            title: "Google Chrome (chrome://extensions)",
+            action: #selector(openChromeExtensions),
+            keyEquivalent: ""
+        )
+        chromeExtItem.target = self
+        extensionsMenu.addItem(chromeExtItem)
+
+        let extParent = NSMenuItem(title: "Open Extensions Page", action: nil, keyEquivalent: "")
+        extParent.submenu = extensionsMenu
+        statusMenu.addItem(extParent)
 
         statusMenu.addItem(.separator())
 
@@ -169,9 +188,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     @objc private func openBraveExtensions() {
+        openExtensionsPage(bundleIds: AppSettings.defaultTargetBundleIds.filter { $0.hasPrefix("com.brave.") }, fallbackAppName: "Brave Browser", urlString: "brave://extensions")
+    }
+
+    @objc private func openChromeExtensions() {
+        openExtensionsPage(bundleIds: AppSettings.defaultTargetBundleIds.filter { $0.hasPrefix("com.google.Chrome") }, fallbackAppName: "Google Chrome", urlString: "chrome://extensions")
+    }
+
+    private func openExtensionsPage(bundleIds: [String], fallbackAppName: String, urlString: String) {
+        let runningBundleId = NSWorkspace.shared.runningApplications
+            .compactMap(\.bundleIdentifier)
+            .first(where: { bundleIds.contains($0) })
+        let targetBundleId = runningBundleId ?? bundleIds.first(where: {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        })
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-a", "Brave Browser", "brave://extensions"]
+        if let targetBundleId {
+            process.arguments = ["-b", targetBundleId, urlString]
+        } else {
+            process.arguments = ["-a", fallbackAppName, urlString]
+        }
         try? process.run()
     }
 
@@ -196,7 +234,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         updateFrontmost(app: app)
     }
 
-    private func runningBravePid() -> pid_t? {
+    private func runningTargetBrowserPid() -> pid_t? {
         let targetIds = settings.targetBundleIds
         if let front = NSWorkspace.shared.frontmostApplication,
            let bid = front.bundleIdentifier,
@@ -214,31 +252,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func updateFrontmost(app: NSRunningApplication?) {
         let bundleId = app?.bundleIdentifier ?? ""
         let targetIds = settings.targetBundleIds
-        let nowBrave = targetIds.contains(bundleId)
-        logger.debug("Frontmost app: \(bundleId, privacy: .public) (isBrave=\(nowBrave))")
+        let nowBrowser: FrontmostBrowser?
+        if let app, targetIds.contains(bundleId) {
+            nowBrowser = FrontmostBrowser(pid: app.processIdentifier, bundleId: bundleId)
+        } else {
+            nowBrowser = nil
+        }
+        logger.debug("Frontmost app: \(bundleId, privacy: .public) (isTargetBrowser=\(nowBrowser != nil))")
 
-        let wasBrave = stateLock.withLock { () -> Bool in
-            let prev = isBraveFrontmost
-            isBraveFrontmost = nowBrave
+        let prevBrowser = stateLock.withLock { () -> FrontmostBrowser? in
+            let prev = frontmostBrowser
+            frontmostBrowser = nowBrowser
             return prev
         }
 
-        if nowBrave, let pid = app?.processIdentifier, let tap = eventTap {
-            if !tap.isRunning || tap.currentTargetPid != pid {
-                _ = tap.start(forPid: pid)
+        if let nowBrowser, let tap = eventTap {
+            if !tap.isRunning || tap.currentTargetPid != nowBrowser.pid {
+                _ = tap.start(forPid: nowBrowser.pid)
             }
         }
 
-        if wasBrave && !nowBrave {
-            handleEventAndDispatch(.frontmostChangedAwayFromBrave)
+        if let prevBrowser, prevBrowser != nowBrowser {
+            handleEventAndDispatch(.frontmostChangedAwayFromBrowser)
         }
     }
 
     // MARK: - IPC Server
 
     private func setupIPC() {
-        ipcServer.onConnect = { [weak self] clientId in
-            self?.registry.register(clientId: clientId)
+        ipcServer.onConnect = { [weak self] clientId, browserPid, browserBundleId in
+            self?.registry.register(
+                clientId: clientId,
+                browserPid: browserPid,
+                browserBundleId: browserBundleId
+            )
         }
 
         ipcServer.onDisconnect = { [weak self] clientId in
@@ -308,12 +355,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func setupEventTap() {
         eventTap = EventTapController(callbacks: .init(
-            isBraveFrontmost: { [weak self] in
+            isBrowserFrontmost: { [weak self] in
                 guard let self else { return false }
-                return self.stateLock.withLock { self.isBraveFrontmost }
+                return self.stateLock.withLock { self.frontmostBrowser != nil }
             },
             hasTargetClient: { [weak self] in
-                self?.registry.hasTargetClient ?? false
+                guard let self else { return false }
+                let frontmost = self.stateLock.withLock { self.frontmostBrowser }
+                return self.registry.hasTargetClient(
+                    forBrowserPid: frontmost?.pid,
+                    bundleId: frontmost?.bundleId
+                )
             },
             handleEvent: { [weak self] event in
                 guard let self else { return (.pass, []) }
@@ -330,14 +382,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             }
         ))
 
-        let bravePid = runningBravePid()
-        if eventTap.start(forPid: bravePid) {
-            logger.info("Startup: eventTap started (bravePid=\(bravePid ?? -1))")
+        let browserPid = runningTargetBrowserPid()
+        if eventTap.start(forPid: browserPid) {
+            logger.info("Startup: eventTap started (browserPid=\(browserPid ?? -1))")
             return
         }
 
         let trusted = Permissions.isAccessibilityTrusted(prompt: true)
-        logger.info("Startup: eventTap failed, axTrusted=\(trusted), bravePid=\(bravePid ?? -1)")
+        logger.info("Startup: eventTap failed, axTrusted=\(trusted), browserPid=\(browserPid ?? -1)")
         onboarding.show { [weak self] in
             self?.tryStartEventTap()
         }
@@ -352,7 +404,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func tryStartEventTap() {
-        if eventTap.start(forPid: runningBravePid()) {
+        if eventTap.start(forPid: runningTargetBrowserPid()) {
             accessibilityRetryTimer?.invalidate()
             accessibilityRetryTimer = nil
             onboarding.close()
@@ -381,7 +433,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         for action in actions {
             switch action {
             case let .sendBegin(sessionId):
-                let targetId = registry.targetClientId()
+                let frontmost = stateLock.withLock { frontmostBrowser }
+                let targetId = registry.targetClientId(
+                    forBrowserPid: frontmost?.pid,
+                    bundleId: frontmost?.bundleId
+                )
                 stateLock.withLock {
                     activeTargetClientId = targetId
                 }
@@ -396,17 +452,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 hotKeySuppressor.restore()
                 cancelScheduledOverlay()
                 stopWatchdog()
-                let targetId = stateLock.withLock { () -> Int? in
+                let (savedId, frontmost) = stateLock.withLock { () -> (Int?, FrontmostBrowser?) in
                     let id = activeTargetClientId
                     activeTargetClientId = nil
-                    return id
-                } ?? registry.targetClientId()
+                    return (id, frontmostBrowser)
+                }
+                let targetId = savedId ?? registry.targetClientId(
+                    forBrowserPid: frontmost?.pid,
+                    bundleId: frontmost?.bundleId
+                )
                 if let targetId {
                     ipcServer.send(.commit(sessionId: sessionId, presses: presses), to: targetId)
                 }
 
             case let .sendCloseTab(sessionId, tabId):
-                let targetId = stateLock.withLock { activeTargetClientId } ?? registry.targetClientId()
+                let (savedId, frontmost) = stateLock.withLock { (activeTargetClientId, frontmostBrowser) }
+                let targetId = savedId ?? registry.targetClientId(
+                    forBrowserPid: frontmost?.pid,
+                    bundleId: frontmost?.bundleId
+                )
                 if let targetId {
                     ipcServer.send(.closeTab(sessionId: sessionId, tabId: tabId), to: targetId)
                 }

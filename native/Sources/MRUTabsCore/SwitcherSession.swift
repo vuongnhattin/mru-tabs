@@ -1,7 +1,7 @@
 import Foundation
 
 public enum InputEvent: Equatable, Sendable {
-    case tabDown(shift: Bool, ctrlOnly: Bool, braveFrontmost: Bool, hasTargetClient: Bool)
+    case tabDown(shift: Bool, ctrlOnly: Bool, browserFrontmost: Bool, hasTargetClient: Bool)
     case tabUp
     case arrowDown
     case arrowUp
@@ -10,7 +10,7 @@ public enum InputEvent: Equatable, Sendable {
     case escDown
     case otherKeyDown
     case ctrlReleased
-    case frontmostChangedAwayFromBrave
+    case frontmostChangedAwayFromBrowser
     case targetClientDisconnected
     case tabsReceived(sessionId: Int, tabIds: [Int])
     case overlayRowClicked(Int)
@@ -64,8 +64,8 @@ public struct SwitcherSession: Sendable {
     public mutating func handle(_ event: InputEvent) -> (Decision, [Action]) {
         switch (state, event) {
         // MARK: - Idle state
-        case let (.idle, .tabDown(shift, ctrlOnly, braveFrontmost, hasTargetClient)):
-            guard ctrlOnly && braveFrontmost && hasTargetClient else {
+        case let (.idle, .tabDown(shift, ctrlOnly, browserFrontmost, hasTargetClient)):
+            guard ctrlOnly && browserFrontmost && hasTargetClient else {
                 // Fail open: never swallow Ctrl+Tab when not ready
                 return (.pass, [])
             }
@@ -201,7 +201,7 @@ public struct SwitcherSession: Sendable {
             state = .idle
             return (.pass, [.sendCancel(sessionId: sessionId), .hideOverlay])
 
-        case let (.active(sessionId, _, _, _), .frontmostChangedAwayFromBrave),
+        case let (.active(sessionId, _, _, _), .frontmostChangedAwayFromBrowser),
              let (.active(sessionId, _, _, _), .targetClientDisconnected):
             state = .idle
             return (.pass, [.sendCancel(sessionId: sessionId), .hideOverlay])

@@ -5,15 +5,15 @@ final class SwitcherSessionTests: XCTestCase {
     func testFailOpenWhenConditionsNotMet() {
         var session = SwitcherSession()
 
-        let (d1, a1) = session.handle(.tabDown(shift: false, ctrlOnly: false, braveFrontmost: true, hasTargetClient: true))
+        let (d1, a1) = session.handle(.tabDown(shift: false, ctrlOnly: false, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(d1, .pass)
         XCTAssertTrue(a1.isEmpty)
 
-        let (d2, a2) = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: false, hasTargetClient: true))
+        let (d2, a2) = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: false, hasTargetClient: true))
         XCTAssertEqual(d2, .pass)
         XCTAssertTrue(a2.isEmpty)
 
-        let (d3, a3) = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: false))
+        let (d3, a3) = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: false))
         XCTAssertEqual(d3, .pass)
         XCTAssertTrue(a3.isEmpty)
 
@@ -23,7 +23,7 @@ final class SwitcherSessionTests: XCTestCase {
     func testQuickTapCommitsBeforeTabsArriveWithoutShowingOverlay() {
         var session = SwitcherSession(overlayDelay: 0.15)
 
-        let (d1, a1) = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        let (d1, a1) = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(d1, .swallow)
         XCTAssertEqual(a1, [.sendBegin(sessionId: 1), .scheduleShowOverlay(sessionId: 1, after: 0.15)])
 
@@ -46,26 +46,26 @@ final class SwitcherSessionTests: XCTestCase {
     func testMultipleTabsAndShiftTabNegativePresses() {
         var session = SwitcherSession(overlayDelay: 0.15)
 
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         let (_, tabsActions) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
         XCTAssertEqual(tabsActions, [.updateSelection(index: 1)])
 
         // Press Tab twice more -> presses = 3
-        let (d2, a2) = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        let (d2, a2) = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(d2, .swallow)
         XCTAssertEqual(a2, [.updateSelection(index: 2)])
 
-        let (_, a3) = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        let (_, a3) = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(a3, [.updateSelection(index: 3)])
 
         // Shift+Tab steps backward -> presses = 2
-        let (_, a4) = session.handle(.tabDown(shift: true, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        let (_, a4) = session.handle(.tabDown(shift: true, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(a4, [.updateSelection(index: 2)])
 
         // Shift+Tab 3 more times -> presses = -1 -> mod 4 == 3
-        _ = session.handle(.tabDown(shift: true, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
-        _ = session.handle(.tabDown(shift: true, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
-        let (_, aNeg) = session.handle(.tabDown(shift: true, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: true, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: true, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
+        let (_, aNeg) = session.handle(.tabDown(shift: true, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(aNeg, [.updateSelection(index: 3)])
 
         let (dCommit, aCommit) = session.handle(.ctrlReleased)
@@ -75,7 +75,7 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testStartWithCtrlShiftTab() {
         var session = SwitcherSession(overlayDelay: 0.15)
-        let (d1, _) = session.handle(.tabDown(shift: true, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        let (d1, _) = session.handle(.tabDown(shift: true, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(d1, .swallow)
 
         let (_, aTabs) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30]))
@@ -87,14 +87,14 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testEscAndOtherKeyCancel() {
         var session = SwitcherSession(overlayDelay: 0.15)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         let (dEsc, aEsc) = session.handle(.escDown)
         XCTAssertEqual(dEsc, .swallow)
         XCTAssertEqual(aEsc, [.sendCancel(sessionId: 1), .hideOverlay])
         XCTAssertEqual(session.state, .idle)
 
         // Start session 2, press another key -> cancel and pass key through
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         let (dOther, aOther) = session.handle(.otherKeyDown)
         XCTAssertEqual(dOther, .pass)
         XCTAssertEqual(aOther, [.sendCancel(sessionId: 2), .hideOverlay])
@@ -103,11 +103,11 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testStaleSessionIdIgnored() {
         var session = SwitcherSession(overlayDelay: 0.15)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         _ = session.handle(.escDown)
 
         // Session 2 begins
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         let (_, a1) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40, 50]))
         XCTAssertTrue(a1.isEmpty)
         let (_, a2) = session.handle(.showDelayElapsed(sessionId: 1))
@@ -120,7 +120,7 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testSingleTabDoesNotShowOverlay() {
         var session = SwitcherSession(overlayDelay: 0.15)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         let (_, a1) = session.handle(.tabsReceived(sessionId: 1, tabIds: [10]))
         XCTAssertTrue(a1.isEmpty)
 
@@ -130,7 +130,7 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testOverlayRowClickedCommitsExactIndex() {
         var session = SwitcherSession(overlayDelay: 0)
-        let (_, a1) = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        let (_, a1) = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         XCTAssertEqual(a1, [.sendBegin(sessionId: 1), .showOverlay])
 
         let (_, a2) = session.handle(.overlayRowClicked(3))
@@ -140,15 +140,15 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testFrontmostChangedCancelsSession() {
         var session = SwitcherSession(overlayDelay: 0.15)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
-        let (_, a) = session.handle(.frontmostChangedAwayFromBrave)
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
+        let (_, a) = session.handle(.frontmostChangedAwayFromBrowser)
         XCTAssertEqual(a, [.sendCancel(sessionId: 1), .hideOverlay])
         XCTAssertEqual(session.state, .idle)
     }
 
     func testArrowNavigationAndEnterCommit() {
         var session = SwitcherSession(overlayDelay: 0)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         _ = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
 
         // Initial selection is index 1 (tab 20)
@@ -183,7 +183,7 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testCloseSelectedTabWithCtrlW() {
         var session = SwitcherSession(overlayDelay: 0)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
 
         // Before tabs arrive, Ctrl+W is swallowed as a no-op
         let (dEarly, aEarly) = session.handle(.closeSelectedTab)
@@ -211,7 +211,7 @@ final class SwitcherSessionTests: XCTestCase {
 
     func testOverlayCloseClickedAdjustsSelection() {
         var session = SwitcherSession(overlayDelay: 0)
-        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, braveFrontmost: true, hasTargetClient: true))
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
         _ = session.handle(.tabsReceived(sessionId: 1, tabIds: [10, 20, 30, 40]))
         // Move to index 2 (tab 30)
         _ = session.handle(.arrowDown)
@@ -229,5 +229,54 @@ final class SwitcherSessionTests: XCTestCase {
         // Releasing Ctrl commits index 1 (tab 30)
         let (_, aCommit) = session.handle(.ctrlReleased)
         XCTAssertEqual(aCommit, [.sendCommit(sessionId: 1, presses: 1), .hideOverlay])
+    }
+}
+
+final class ClientRegistryTests: XCTestCase {
+    func testRoutesToActiveBrowserAndNeverCrossRoutes() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 100, browserBundleId: "com.brave.Browser")
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: true, windowId: 10)
+
+        // Chrome is frontmost without extension installed: must NOT route to Brave
+        XCTAssertFalse(registry.hasTargetClient(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+        XCTAssertNil(registry.targetClientId(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+
+        // Brave is frontmost: routes to Brave
+        XCTAssertEqual(registry.targetClientId(forBrowserPid: 100, bundleId: "com.brave.Browser"), 1)
+
+        // Now Chrome connects too
+        registry.register(clientId: 2, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.handleHello(clientId: 2, extVersion: "0.1.0", focused: false, windowId: nil)
+
+        // Even if Chrome temporarily reports focused=false while Brave still reports focused=true,
+        // routing for Chrome picks Chrome's client (#2), not Brave's (#1).
+        XCTAssertEqual(registry.targetClientId(forBrowserPid: 200, bundleId: "com.google.Chrome"), 2)
+    }
+
+    func testMultiProfileRoutingWithinSameBrowser() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.register(clientId: 2, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: true, windowId: 1)
+        registry.handleHello(clientId: 2, extVersion: "0.1.0", focused: false, windowId: nil)
+
+        XCTAssertEqual(registry.targetClientId(forBrowserPid: 200, bundleId: "com.google.Chrome"), 1)
+
+        registry.handleFocus(clientId: 1, focused: false, windowId: nil)
+        registry.handleFocus(clientId: 2, focused: true, windowId: 2)
+        XCTAssertEqual(registry.targetClientId(forBrowserPid: 200, bundleId: "com.google.Chrome"), 2)
+
+        // Transient WINDOW_ID_NONE drops focused to false: falls back to most recently focused in Chrome
+        registry.handleFocus(clientId: 2, focused: false, windowId: nil)
+        XCTAssertEqual(registry.targetClientId(forBrowserPid: 200, bundleId: "com.google.Chrome"), 2)
+    }
+
+    func testFallsBackToBundleIdIfPidDiffers() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: true, windowId: 1)
+
+        XCTAssertEqual(registry.targetClientId(forBrowserPid: 999, bundleId: "com.google.Chrome"), 1)
     }
 }

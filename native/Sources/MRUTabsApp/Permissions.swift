@@ -29,7 +29,7 @@ private struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Accessibility Permission Required")
                         .font(.headline)
-                    Text("MRU Tabs needs Accessibility access to intercept Ctrl+Tab in Brave.")
+                    Text("MRU Tabs needs Accessibility access to intercept Ctrl+Tab in supported browsers (Brave, Chrome).")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
