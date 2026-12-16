@@ -15,73 +15,15 @@
       width: 240px;
     }
     h1 {
-      margin: 0;
+      margin: 0 0 10px 0;
       font-size: 14px;
       font-weight: 600;
-    }
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    .toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      user-select: none;
-    }
-    .toggle input {
-      position: absolute;
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }
-    .toggle-track {
-      position: relative;
-      width: 32px;
-      height: 18px;
-      border-radius: 999px;
-      background: color-mix(in srgb, currentColor 24%, transparent);
-      transition: background-color 150ms ease;
-    }
-    .toggle-thumb {
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: #ffffff;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-      transition: transform 150ms ease;
-    }
-    .toggle input:checked + .toggle-track {
-      background: #16a34a;
-    }
-    .toggle input:checked + .toggle-track .toggle-thumb {
-      transform: translateX(14px);
-    }
-    .toggle input:focus-visible + .toggle-track {
-      outline: 2px solid #2563eb;
-      outline-offset: 2px;
-    }
-    .toggle input:disabled + .toggle-track {
-      opacity: 0.6;
-    }
-    .toggle-label {
-      min-width: 24px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      opacity: 0.75;
     }
     .row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .label {
       opacity: 0.7;
@@ -109,59 +51,20 @@
       color: color-mix(in srgb, currentColor 65%, transparent);
     }
     .error-msg {
-      margin: 6px 0 8px 0;
+      margin: 6px 0 0 0;
       font-size: 11px;
       color: #dc2626;
       word-break: break-word;
     }
-    .hint-msg {
-      margin: 6px 0 2px 0;
-      font-size: 11px;
-      opacity: 0.65;
-    }
-    button {
-      margin-top: 8px;
-      width: 100%;
-      padding: 6px 10px;
-      border-radius: 6px;
-      border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-      background: transparent;
-      color: inherit;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    button:hover:not(:disabled) {
-      background: color-mix(in srgb, currentColor 8%, transparent);
-    }
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <h1>MRU Tabs</h1>
-    <label class="toggle" title="Turn MRU Tabs on or off">
-      <input id="enabled-toggle" type="checkbox" role="switch" aria-label="Enable MRU Tabs" checked>
-      <span class="toggle-track" aria-hidden="true">
-        <span class="toggle-thumb"></span>
-      </span>
-      <span id="toggle-label" class="toggle-label">ON</span>
-    </label>
-  </div>
+  <h1>MRU Tabs</h1>
   <div class="row">
     <span class="label">Native Host</span>
     <span id="status-badge" class="badge connecting">...</span>
   </div>
-  <div class="row">
-    <span class="label">Tracked Tabs</span>
-    <span id="mru-count">-</span>
-  </div>
-  <div id="disabled-msg" class="hint-msg" hidden>Paused — Browser uses default Ctrl+Tab</div>
   <div id="error-msg" class="error-msg" hidden></div>
-  <button id="reconnect-btn" type="button">Reconnect</button>
   <script src="status.js"></script>
 </body>
 </html>

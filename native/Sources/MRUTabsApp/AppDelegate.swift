@@ -84,36 +84,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func rebuildMenu() {
         statusMenu.removeAllItems()
 
-        let tapRunning = eventTap.isRunning
-        let axTitle = tapRunning ? "Event Tap: Active" : "Permission Required — Click to Open Settings"
-        let axItem = NSMenuItem(
-            title: axTitle,
-            action: tapRunning ? nil : #selector(openAccessibilitySettingsAction),
-            keyEquivalent: ""
-        )
-        axItem.target = self
-        axItem.image = NSImage(
-            systemSymbolName: tapRunning ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-            accessibilityDescription: nil
-        )
-        statusMenu.addItem(axItem)
-
-        let summary = registry.summary()
-        let clientsTitle: String
-        if summary.totalClients == 0 {
-            clientsTitle = "Clients: 0 (no browser profile connected)"
-        } else if let focusedId = summary.focusedClientId {
-            let browserName = AppSettings.browserDisplayName(forBundleId: summary.focusedBrowserBundleId) ?? "profile"
-            clientsTitle = "Clients: \(summary.totalClients) (focused: \(browserName) #\(focusedId))"
-        } else {
-            clientsTitle = "Clients: \(summary.totalClients) (none focused)"
-        }
-        let clientsItem = NSMenuItem(title: clientsTitle, action: nil, keyEquivalent: "")
-        clientsItem.isEnabled = false
-        statusMenu.addItem(clientsItem)
-
-        statusMenu.addItem(.separator())
-
         // Overlay Delay submenu
         let delayMenu = NSMenu()
         let currentDelay = settings.overlayDelayMs
@@ -138,40 +108,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         launchItem.state = settings.launchAtLogin ? .on : .off
         statusMenu.addItem(launchItem)
 
-        // Open Extensions Page submenu
-        let extensionsMenu = NSMenu()
-        let braveExtItem = NSMenuItem(
-            title: "Brave (brave://extensions)",
-            action: #selector(openBraveExtensions),
-            keyEquivalent: ""
-        )
-        braveExtItem.target = self
-        extensionsMenu.addItem(braveExtItem)
-
-        let chromeExtItem = NSMenuItem(
-            title: "Google Chrome (chrome://extensions)",
-            action: #selector(openChromeExtensions),
-            keyEquivalent: ""
-        )
-        chromeExtItem.target = self
-        extensionsMenu.addItem(chromeExtItem)
-
-        let extParent = NSMenuItem(title: "Open Extensions Page", action: nil, keyEquivalent: "")
-        extParent.submenu = extensionsMenu
-        statusMenu.addItem(extParent)
-
         statusMenu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit MRU Tabs", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         statusMenu.addItem(quitItem)
-    }
-
-    @objc private func openAccessibilitySettingsAction() {
-        Permissions.openAccessibilitySettings()
-        onboarding.show { [weak self] in
-            self?.tryStartEventTap()
-        }
     }
 
     @objc private func selectOverlayDelay(_ sender: NSMenuItem) {
@@ -185,32 +126,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     @objc private func toggleLaunchAtLogin(_ sender: NSMenuItem) {
         settings.launchAtLogin = !settings.launchAtLogin
-    }
-
-    @objc private func openBraveExtensions() {
-        openExtensionsPage(bundleIds: AppSettings.defaultTargetBundleIds.filter { $0.hasPrefix("com.brave.") }, fallbackAppName: "Brave Browser", urlString: "brave://extensions")
-    }
-
-    @objc private func openChromeExtensions() {
-        openExtensionsPage(bundleIds: AppSettings.defaultTargetBundleIds.filter { $0.hasPrefix("com.google.Chrome") }, fallbackAppName: "Google Chrome", urlString: "chrome://extensions")
-    }
-
-    private func openExtensionsPage(bundleIds: [String], fallbackAppName: String, urlString: String) {
-        let runningBundleId = NSWorkspace.shared.runningApplications
-            .compactMap(\.bundleIdentifier)
-            .first(where: { bundleIds.contains($0) })
-        let targetBundleId = runningBundleId ?? bundleIds.first(where: {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-        })
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        if let targetBundleId {
-            process.arguments = ["-b", targetBundleId, urlString]
-        } else {
-            process.arguments = ["-a", fallbackAppName, urlString]
-        }
-        try? process.run()
     }
 
     @objc private func quitApp() {

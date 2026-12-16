@@ -1,22 +1,13 @@
-const enabledToggleEl = document.getElementById("enabled-toggle");
-const toggleLabelEl = document.getElementById("toggle-label");
 const badgeEl = document.getElementById("status-badge");
-const mruCountEl = document.getElementById("mru-count");
-const disabledMsgEl = document.getElementById("disabled-msg");
 const errorMsgEl = document.getElementById("error-msg");
-const reconnectBtn = document.getElementById("reconnect-btn");
 
 function render(status) {
   if (!status) return;
 
-  const enabled = status.enabled !== false;
-  enabledToggleEl.checked = enabled;
-  toggleLabelEl.textContent = enabled ? "ON" : "OFF";
-
-  const state = enabled ? status.state || "disconnected" : "disabled";
+  const state = status.state || "disconnected";
   badgeEl.textContent = state === "disabled" ? "off" : state;
   badgeEl.className = "badge";
-  if (state === "disabled") {
+  if (state === "disabled" || state === "app_not_running") {
     badgeEl.classList.add("disabled");
   } else if (state === "connected") {
     badgeEl.classList.add("connected");
@@ -26,13 +17,7 @@ function render(status) {
     badgeEl.classList.add("error");
   }
 
-  mruCountEl.textContent =
-    typeof status.mruCount === "number" ? String(status.mruCount) : "-";
-
-  disabledMsgEl.hidden = enabled;
-  reconnectBtn.disabled = !enabled;
-
-  if (enabled && status.lastError) {
+  if (status.lastError) {
     errorMsgEl.textContent = status.lastError;
     errorMsgEl.hidden = false;
   } else {
@@ -47,49 +32,10 @@ async function refresh() {
     render(response);
   } catch (err) {
     render({
-      enabled: true,
       state: "disconnected",
       lastError: err instanceof Error ? err.message : String(err),
     });
   }
 }
-
-enabledToggleEl.addEventListener("change", async () => {
-  const nextEnabled = enabledToggleEl.checked;
-  enabledToggleEl.disabled = true;
-  try {
-    const response = await chrome.runtime.sendMessage({
-      type: "setEnabled",
-      enabled: nextEnabled,
-    });
-    render(response);
-  } catch (err) {
-    enabledToggleEl.checked = !nextEnabled;
-    render({
-      enabled: !nextEnabled,
-      state: "disconnected",
-      lastError: err instanceof Error ? err.message : String(err),
-    });
-  } finally {
-    enabledToggleEl.disabled = false;
-  }
-});
-
-reconnectBtn.addEventListener("click", async () => {
-  if (!enabledToggleEl.checked) return;
-  reconnectBtn.disabled = true;
-  try {
-    const response = await chrome.runtime.sendMessage({ type: "reconnect" });
-    render(response);
-  } catch (err) {
-    render({
-      enabled: true,
-      state: "disconnected",
-      lastError: err instanceof Error ? err.message : String(err),
-    });
-  } finally {
-    reconnectBtn.disabled = !enabledToggleEl.checked;
-  }
-});
 
 void refresh();
