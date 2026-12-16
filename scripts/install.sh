@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+EXT_DIR="$ROOT_DIR/extension"
+EXT_ID_FILE="$EXT_DIR/.extension-id"
+DEST_APPS="$HOME/Applications"
+DEST_APP="$DEST_APPS/MRUTabs.app"
+RELAY_PATH="$DEST_APP/Contents/MacOS/mrutabs-relay"
+
+if [[ ! -f "$EXT_ID_FILE" ]]; then
+  echo "==> Generating extension key and ID..."
+  "$ROOT_DIR/scripts/gen-key.sh" > /dev/null
+fi
+
+EXT_ID="$(tr -d '[:space:]' < "$EXT_ID_FILE")"
+if [[ -z "$EXT_ID" ]]; then
+  echo "Error: extension/.extension-id is empty. Run scripts/gen-key.sh first." >&2
+  exit 1
+fi
+
+"$ROOT_DIR/scripts/build-app.sh"
+
+echo "==> Installing $DEST_APP..."
+osascript -e 'tell application id "com.mrutabs.app" to quit' 2>/dev/null || true
+pkill -x MRUTabs 2>/dev/null || true
+sleep 0.3
+
+mkdir -p "$DEST_APPS"
+rm -rf "$DEST_APP"
+cp -R "$ROOT_DIR/build/MRUTabs.app" "$DEST_APP"
+
+MANIFEST_JSON=$(cat <<EOF
+{
+  "name": "com.mrutabs.relay",
+  "description": "MRU Tabs native messaging relay",
+  "path": "$RELAY_PATH",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://$EXT_ID/"
+  ]
+}
+EOF
+)
+
+BROWSER_DIRS=(
+  "$HOME/Library/Application Support/BraveSoftware/Brave-Browser"
+  "$HOME/Library/Application Support/BraveSoftware/Brave-Browser-Beta"
+  "$HOME/Library/Application Support/BraveSoftware/Brave-Browser-Nightly"
+  "$HOME/Library/Application Support/Google/Chrome"
+)
+
+INSTALLED_HOSTS=0
+for base_dir in "${BROWSER_DIRS[@]}"; do
+  if [[ -d "$base_dir" ]]; then
+    host_dir="$base_dir/NativeMessagingHosts"
+    mkdir -p "$host_dir"
+    printf '%s\n' "$MANIFEST_JSON" > "$host_dir/com.mrutabs.relay.json"
+    echo "==> Installed native messaging host manifest: $host_dir/com.mrutabs.relay.json"
+    INSTALLED_HOSTS=$((INSTALLED_HOSTS + 1))
+  fi
+done
+
+if [[ "$INSTALLED_HOSTS" -eq 0 ]]; then
+  # Ensure default Brave directory has the manifest even if Brave hasn't been launched yet
+  host_dir="$HOME/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts"
+  mkdir -p "$host_dir"
+  printf '%s\n' "$MANIFEST_JSON" > "$host_dir/com.mrutabs.relay.json"
+  echo "==> Installed native messaging host manifest: $host_dir/com.mrutabs.relay.json"
+fi
+
+echo "==> Launching $DEST_APP..."
+open "$DEST_APP"
+
+cat <<EOF
+
+Installation complete!
+
+Next steps:
+1. Grant Accessibility permission to MRU Tabs in:
+   System Settings -> Privacy & Security -> Accessibility
+2. Load the extension in Brave:
+   - Open brave://extensions
+   - Enable "Developer mode"
+   - Click "Load unpacked" and select:
+     $EXT_DIR
+   - Verify Extension ID matches: $EXT_ID
+   - (Optional) Click Details -> enable "Allow in Private" for Incognito windows
+3. (Recommended) In brave://settings, search "recently used" and enable:
+   "Cycle through the most recently used tabs with Ctrl-Tab"
+   so fail-open fallback also uses MRU order.
+EOF
