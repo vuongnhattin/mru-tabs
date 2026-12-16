@@ -29,6 +29,8 @@ sleep 0.3
 mkdir -p "$DEST_APPS"
 rm -rf "$DEST_APP"
 cp -R "$ROOT_DIR/build/MRUTabs.app" "$DEST_APP"
+rm -rf "$ROOT_DIR/build/MRUTabs.app"
+rmdir "$ROOT_DIR/build" 2>/dev/null || true
 
 MANIFEST_JSON=$(cat <<EOF
 {
