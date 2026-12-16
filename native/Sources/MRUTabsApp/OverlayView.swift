@@ -25,10 +25,18 @@ public struct OverlayView: View {
     public let onSelectRow: (Int) -> Void
     public let onCloseTab: (Int) -> Void
 
-    private static let rowHeight: CGFloat = 42
+    private static let rowContentHeight: CGFloat = 40
+    private static let rowSpacing: CGFloat = 2
+    private static let listPadding: CGFloat = 8
     private static let maxVisibleRows: Int = 12
     private static let panelWidth: CGFloat = 560
     private static let cornerRadius: CGFloat = 12
+
+    private var scrollViewHeight: CGFloat {
+        let visibleRows = min(max(model.tabs.count, 1), Self.maxVisibleRows)
+        return CGFloat(visibleRows) * Self.rowContentHeight
+            + CGFloat(max(visibleRows - 1, 0)) * Self.rowSpacing
+    }
 
     public init(
         model: OverlayViewModel,
@@ -53,8 +61,8 @@ public struct OverlayView: View {
                 .frame(width: Self.panelWidth, height: 64)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 2) {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(spacing: Self.rowSpacing) {
                             ForEach(Array(model.tabs.enumerated()), id: \.element.tabId) { index, tab in
                                 TabRowView(
                                     tab: tab,
@@ -77,15 +85,13 @@ public struct OverlayView: View {
                                 }
                             }
                         }
-                        .padding(8)
+                        .padding(.horizontal, Self.listPadding)
                     }
                     .frame(
                         width: Self.panelWidth,
-                        height: min(
-                            CGFloat(max(model.tabs.count, 1)) * Self.rowHeight + 16,
-                            CGFloat(Self.maxVisibleRows) * Self.rowHeight + 16
-                        )
+                        height: scrollViewHeight
                     )
+                    .padding(.vertical, Self.listPadding)
                     .onAppear {
                         DispatchQueue.main.async {
                             scrollToSelected(proxy: proxy, index: model.selectedIndex)
