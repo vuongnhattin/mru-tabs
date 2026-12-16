@@ -170,7 +170,7 @@ private struct TabRowView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tab.title.isEmpty ? tab.url : tab.title)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                        .font(.system(size: 13))
                         .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.92))
                         .lineLimit(1)
                         .truncationMode(.middle)
