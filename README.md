@@ -48,8 +48,7 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 ## Install
 
 ```sh
-brew install --HEAD vuongnhattin/tap/mru-tabs
-ln -sfn "$(brew --prefix)/opt/mru-tabs/MRUTabs.app" /Applications/MRUTabs.app
+brew install --cask vuongnhattin/tap/mru-tabs
 open /Applications/MRUTabs.app
 ```
 
@@ -64,8 +63,7 @@ Then finish setup in your Mac and browser:
 If installed via Homebrew:
 
 ```sh
-rm -f /Applications/MRUTabs.app
-brew uninstall vuongnhattin/tap/mru-tabs
+brew uninstall --cask mru-tabs
 ```
 
 If built from source:

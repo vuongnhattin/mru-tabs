@@ -38,7 +38,7 @@ jobs:
           body: |
             ### Install via Homebrew
             ```sh
-            brew install --cask --no-quarantine vuongnhattin/tap/mru-tabs
+            brew install --cask vuongnhattin/tap/mru-tabs
             ```
             **SHA256:** `${{ steps.package.outputs.sha256 }}`
 
