@@ -26,6 +26,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$BIN_DIR/MRUTabs" "$APP_BUNDLE/Contents/MacOS/MRUTabs"
 cp "$BIN_DIR/mrutabs-relay" "$APP_BUNDLE/Contents/MacOS/mrutabs-relay"
 cp "$NATIVE_DIR/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+cp "$NATIVE_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
 chmod 755 "$APP_BUNDLE/Contents/MacOS/MRUTabs" "$APP_BUNDLE/Contents/MacOS/mrutabs-relay"
 
