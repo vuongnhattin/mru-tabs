@@ -82,32 +82,39 @@ public final class ClientRegistry: @unchecked Sendable {
         }
     }
 
-    /// Returns the best target client for the specified browser (or across all clients if unspecified):
-    /// 1. Client with `focused == true` and the most recent `lastFocusChange`.
-    /// 2. If none currently reports `focused == true` (e.g. transient macOS WINDOW_ID_NONE),
-    ///    falls back to the sole connected client for that browser (or the most recently focused one).
+    /// Returns the best target client(s) for the specified browser (or across all clients if unspecified):
+    /// 1. If a client reports `focused == true`, returns only the most recently focused one.
+    /// 2. If none currently reports `focused == true` (e.g. during browser startup across multiple profiles,
+    ///    or transient macOS WINDOW_ID_NONE), returns all candidate clients ordered by readiness
+    ///    (`helloReceived` first, then most recent `lastFocusedAt`).
     /// Never routes to a client known to belong to a different browser.
-    public func targetClientId(forBrowserPid browserPid: pid_t? = nil, bundleId: String? = nil) -> Int? {
+    public func targetClientIds(forBrowserPid browserPid: pid_t? = nil, bundleId: String? = nil) -> [Int] {
         lock.withLock {
             let candidates = Self.candidateClients(
                 from: Array(clients.values),
                 forBrowserPid: browserPid,
                 bundleId: bundleId
             )
-            guard !candidates.isEmpty else { return nil }
+            guard !candidates.isEmpty else { return [] }
 
             if let focused = candidates
                 .filter({ $0.focused })
                 .max(by: { $0.lastFocusChange < $1.lastFocusChange }) {
-                return focused.clientId
-            }
-            if candidates.count == 1 {
-                return candidates[0].clientId
+                return [focused.clientId]
             }
             return candidates
-                .max(by: { $0.lastFocusedAt < $1.lastFocusedAt })?
-                .clientId
+                .sorted { lhs, rhs in
+                    if lhs.helloReceived != rhs.helloReceived {
+                        return lhs.helloReceived && !rhs.helloReceived
+                    }
+                    return lhs.lastFocusedAt > rhs.lastFocusedAt
+                }
+                .map(\.clientId)
         }
+    }
+
+    public func targetClientId(forBrowserPid browserPid: pid_t? = nil, bundleId: String? = nil) -> Int? {
+        targetClientIds(forBrowserPid: browserPid, bundleId: bundleId).first
     }
 
     public func hasTargetClient(forBrowserPid browserPid: pid_t? = nil, bundleId: String? = nil) -> Bool {

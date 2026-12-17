@@ -75,19 +75,22 @@ struct MRUTabsRelayMain {
         stdoutLock: NSLock
     ) -> Never {
         var notifiedNotRunning = false
+        var isFirstConnect = true
 
         while true {
             if let fd = connectWithBriefRetry(socketPath: socketPath, attempts: notifiedNotRunning ? 5 : 1) {
                 socketState.setFd(fd)
-                if notifiedNotRunning {
+                if notifiedNotRunning || isFirstConnect {
                     sendAppMessage(.hostReady, stdoutLock: stdoutLock)
                     notifiedNotRunning = false
+                    isFirstConnect = false
                 }
                 runSocketToStdout(fd: fd, stdoutLock: stdoutLock)
                 socketState.clearFd(matching: fd)
                 continue
             }
 
+            isFirstConnect = false
             if !notifiedNotRunning {
                 sendAppMessage(.error(sessionId: nil, message: "app_not_running"), stdoutLock: stdoutLock)
                 notifiedNotRunning = true

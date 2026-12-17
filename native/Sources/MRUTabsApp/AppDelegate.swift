@@ -23,6 +23,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var session: SwitcherSession
     private var frontmostBrowser: FrontmostBrowser? = nil
     private var activeTargetClientId: Int? = nil
+    private var pendingBroadcastClientIds: Set<Int> = []
+    private var pendingBroadcastSessionId: Int? = nil
 
     private var eventTap: EventTapController!
     private var overlayController: OverlayController!
@@ -206,10 +208,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         ipcServer.onDisconnect = { [weak self] clientId in
             guard let self else { return }
             self.registry.unregister(clientId: clientId)
-            let wasActiveTarget = self.stateLock.withLock {
-                self.activeTargetClientId == clientId
+            let shouldCancel = self.stateLock.withLock { () -> Bool in
+                self.pendingBroadcastClientIds.remove(clientId)
+                if self.activeTargetClientId == clientId {
+                    return true
+                }
+                if self.activeTargetClientId == nil,
+                   let broadcastSid = self.pendingBroadcastSessionId,
+                   broadcastSid == self.session.activeSessionId,
+                   self.pendingBroadcastClientIds.isEmpty {
+                    return true
+                }
+                return false
             }
-            if wasActiveTarget {
+            if shouldCancel {
                 self.handleEventAndDispatch(.targetClientDisconnected)
             }
         }
@@ -235,6 +247,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             registry.handleFocus(clientId: clientId, focused: focused, windowId: windowId)
 
         case let .tabs(sessionId, tabs):
+            let shouldProcess = stateLock.withLock { () -> Bool in
+                guard session.activeSessionId == sessionId else { return false }
+                if let activeId = activeTargetClientId {
+                    return activeId == clientId
+                }
+                if pendingBroadcastSessionId == sessionId, pendingBroadcastClientIds.contains(clientId) {
+                    pendingBroadcastClientIds.remove(clientId)
+                    if tabs.isEmpty && !pendingBroadcastClientIds.isEmpty {
+                        return false
+                    }
+                    activeTargetClientId = clientId
+                    pendingBroadcastClientIds.removeAll()
+                    pendingBroadcastSessionId = nil
+                    return true
+                }
+                return true
+            }
+            guard shouldProcess else { return }
             let (_, actions) = stateLock.withLock {
                 session.handle(.tabsReceived(sessionId: sessionId, tabIds: tabs.map(\.tabId)))
             }
@@ -349,17 +379,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             switch action {
             case let .sendBegin(sessionId):
                 let frontmost = stateLock.withLock { frontmostBrowser }
-                let targetId = registry.targetClientId(
+                let targetIds = registry.targetClientIds(
                     forBrowserPid: frontmost?.pid,
                     bundleId: frontmost?.bundleId
                 )
                 stateLock.withLock {
-                    activeTargetClientId = targetId
+                    if targetIds.count == 1 {
+                        activeTargetClientId = targetIds[0]
+                        pendingBroadcastClientIds.removeAll()
+                        pendingBroadcastSessionId = nil
+                    } else {
+                        activeTargetClientId = nil
+                        pendingBroadcastClientIds = Set(targetIds)
+                        pendingBroadcastSessionId = targetIds.isEmpty ? nil : sessionId
+                    }
                 }
                 hotKeySuppressor.suppressCtrlArrows()
                 overlayController.resetForNewSession()
                 startWatchdog()
-                if let targetId {
+                for targetId in targetIds {
                     ipcServer.send(.begin(sessionId: sessionId), to: targetId)
                 }
 
@@ -370,6 +408,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 let (savedId, frontmost) = stateLock.withLock { () -> (Int?, FrontmostBrowser?) in
                     let id = activeTargetClientId
                     activeTargetClientId = nil
+                    pendingBroadcastClientIds.removeAll()
+                    pendingBroadcastSessionId = nil
                     return (id, frontmostBrowser)
                 }
                 let targetId = savedId ?? registry.targetClientId(
@@ -397,6 +437,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 let targetId = stateLock.withLock { () -> Int? in
                     let id = activeTargetClientId
                     activeTargetClientId = nil
+                    pendingBroadcastClientIds.removeAll()
+                    pendingBroadcastSessionId = nil
                     return id
                 }
                 if let targetId {
@@ -427,6 +469,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 stateLock.withLock {
                     if !session.isActive {
                         activeTargetClientId = nil
+                        pendingBroadcastClientIds.removeAll()
+                        pendingBroadcastSessionId = nil
                     }
                 }
                 overlayController.hide()

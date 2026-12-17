@@ -301,6 +301,24 @@ final class ClientRegistryTests: XCTestCase {
         // Transient WINDOW_ID_NONE drops focused to false: falls back to most recently focused in Chrome
         registry.handleFocus(clientId: 2, focused: false, windowId: nil)
         XCTAssertEqual(registry.targetClientId(forBrowserPid: 200, bundleId: "com.google.Chrome"), 2)
+        XCTAssertEqual(Set(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome")), [1, 2])
+    }
+
+    func testTargetClientIdsBroadcastsWhenNoneFocusedAndPrefersHello() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.register(clientId: 2, browserPid: 200, browserBundleId: "com.google.Chrome")
+
+        // Neither has hello or focus yet: both candidates returned
+        XCTAssertEqual(Set(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome")), [1, 2])
+
+        // Client 1 receives hello (even unfocused): ordered before client 2
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: false, windowId: nil)
+        XCTAssertEqual(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome"), [1, 2])
+
+        // Once client 2 is focused, only client 2 is targeted
+        registry.handleFocus(clientId: 2, focused: true, windowId: 5)
+        XCTAssertEqual(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome"), [2])
     }
 
     func testFallsBackToBundleIdIfPidDiffers() {
