@@ -41,9 +41,7 @@ public enum Permissions {
     }
 
     public static func openPermissionSettings() {
-        let primary = usesPerAppProtectionOverride
-            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
-            : "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        let primary = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         if let url = URL(string: primary), NSWorkspace.shared.open(url) {
             return
         }
