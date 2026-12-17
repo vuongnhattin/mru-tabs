@@ -190,15 +190,6 @@ private struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                Image(systemName: "rectangle.stack")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                Text(MRUTabsConstants.appDisplayName)
-                    .font(.title3.weight(.semibold))
-                Spacer()
-            }
-
             VStack(alignment: .leading, spacing: 8) {
                 Text("Supported Browsers")
                     .font(.headline)
@@ -226,37 +217,60 @@ private struct SettingsView: View {
                 }
             }
 
-            HStack(spacing: 20) {
-                HStack(spacing: 8) {
-                    Text("Overlay Delay:")
-                        .font(.callout)
-                        .fixedSize()
-                    Picker(
-                        "Overlay Delay",
-                        selection: Binding(
-                            get: { viewModel.overlayDelayMs },
-                            set: { viewModel.updateOverlayDelay($0) }
-                        )
-                    ) {
-                        ForEach(AppSettings.overlayDelayOptionsMs, id: \.self) { ms in
-                            Text("\(ms) ms").tag(ms)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("General")
+                    .font(.headline)
+
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Overlay Delay")
+                            .font(.body)
+                            .fixedSize()
+                        Spacer()
+                        Picker(
+                            "Overlay Delay",
+                            selection: Binding(
+                                get: { viewModel.overlayDelayMs },
+                                set: { viewModel.updateOverlayDelay($0) }
+                            )
+                        ) {
+                            ForEach(AppSettings.overlayDelayOptionsMs, id: \.self) { ms in
+                                Text("\(ms) ms").tag(ms)
+                            }
                         }
+                        .labelsHidden()
+                        .frame(width: 95)
                     }
-                    .labelsHidden()
-                    .frame(width: 95)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+
+                    Divider()
+
+                    HStack {
+                        Text("Launch at Login")
+                            .font(.body)
+                            .fixedSize()
+                        Spacer()
+                        Toggle(
+                            "Launch at Login",
+                            isOn: Binding(
+                                get: { viewModel.launchAtLogin },
+                                set: { viewModel.updateLaunchAtLogin($0) }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
-
-                Toggle(
-                    "Launch at Login",
-                    isOn: Binding(
-                        get: { viewModel.launchAtLogin },
-                        set: { viewModel.updateLaunchAtLogin($0) }
-                    )
+                .background(Color(nsColor: .controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                 )
-                .toggleStyle(.checkbox)
-                .fixedSize()
-
-                Spacer()
             }
 
             HStack {
@@ -269,7 +283,7 @@ private struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 540)
+        .frame(width: 460)
     }
 }
 
@@ -314,11 +328,11 @@ private struct BrowserStatusRow: View {
     private var statusBadge: some View {
         switch browser.permissionState {
         case .granted:
-            Label("Granted", systemImage: "checkmark.circle.fill")
+            Label("Permission Granted", systemImage: "checkmark.circle.fill")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.green)
         case .notGranted:
-            Label("Not Granted", systemImage: "exclamationmark.triangle.fill")
+            Label("Permission Required", systemImage: "exclamationmark.triangle.fill")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.orange)
         case .notRunning:
