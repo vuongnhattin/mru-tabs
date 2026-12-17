@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="#what-you-need"><img src="https://img.shields.io/badge/macOS-13%2B-black" alt="macOS 13 and newer"></a>
-  <a href="#what-you-need"><img src="https://img.shields.io/badge/Swift-5.9%2B-orange" alt="Swift 5.9 and newer"></a>
+  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/macOS-13%2B-black" alt="macOS 13 and newer"></a>
+  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/Swift-5.9%2B-orange" alt="Swift 5.9 and newer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
 </p>
 
@@ -48,15 +48,58 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 ## Install
 
 ```sh
-./scripts/gen-key.sh
-./scripts/install.sh
+brew install --HEAD vuongnhattin/tap/mru-tabs
+ln -sfn "$(brew --prefix)/opt/mru-tabs/MRUTabs.app" /Applications/MRUTabs.app
+open /Applications/MRUTabs.app
 ```
 
 Then finish setup in your Mac and browser:
 
 1. Grant **Accessibility** permission to **MRU Tabs** in *System Settings → Privacy & Security → Accessibility*.
-2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
+2. Install the companion extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj) (works in both Brave and Google Chrome).
 3. *(Recommended for Brave)* In `brave://settings`, search *"recently used"* and enable **"Cycle through the most recently used tabs with Ctrl-Tab"** so fail-open fallback also uses MRU order.
+
+## Uninstall
+
+If installed via Homebrew:
+
+```sh
+rm -f /Applications/MRUTabs.app
+brew uninstall vuongnhattin/tap/mru-tabs
+```
+
+If built from source:
+
+```sh
+./scripts/uninstall.sh
+```
+
+## Private by default
+
+MRU Tabs runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix domain socket—there are no network requests, accounts, or analytics.
+
+Accessibility is the only macOS permission requested, used solely to intercept `Ctrl+Tab` when Brave or Chrome is frontmost. If it is not granted, the app fails open and leaves `Ctrl+Tab` untouched.
+
+## Build it yourself
+
+### What you need
+
+- macOS 13+
+- Swift 5.9+ (Xcode / Command Line Tools)
+- Node.js 18+ (for extension unit tests)
+- Brave Browser (Release, Beta, or Nightly) or Google Chrome (Release, Beta, Dev, or Canary)
+
+### Build and install from source
+
+```sh
+./scripts/gen-key.sh
+./scripts/install.sh
+```
+
+Then load the unpacked extension in your browser:
+
+1. Grant **Accessibility** permission to **MRU Tabs** in *System Settings → Privacy & Security → Accessibility*.
+2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
 
 ### Code signing note
 
@@ -71,25 +114,6 @@ If rebuilding with ad-hoc signing, reset TCC and re-enable:
 ```sh
 tccutil reset Accessibility com.mrutabs.app
 ```
-
-## Uninstall
-
-```sh
-./scripts/uninstall.sh
-```
-
-## Private by default
-
-MRU Tabs runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix domain socket—there are no network requests, accounts, or analytics.
-
-Accessibility is the only macOS permission requested, used solely to intercept `Ctrl+Tab` when Brave or Chrome is frontmost. If it is not granted, the app fails open and leaves `Ctrl+Tab` untouched.
-
-## What you need
-
-- macOS 13+
-- Swift 5.9+ (Xcode / Command Line Tools)
-- Node.js 18+ (for extension unit tests)
-- Brave Browser (Release, Beta, or Nightly) or Google Chrome (Release, Beta, Dev, or Canary)
 
 ### Build and test
 
