@@ -6,6 +6,7 @@ public struct ClientInfo: Sendable {
     public let browserPid: pid_t?
     public let browserBundleId: String?
     public var focused: Bool
+    public var hasExplicitFocus: Bool
     public var lastFocusChange: Date
     public var lastFocusedAt: Date
     public var helloReceived: Bool
@@ -37,6 +38,7 @@ public final class ClientRegistry: @unchecked Sendable {
                 browserPid: browserPid,
                 browserBundleId: browserBundleId,
                 focused: false,
+                hasExplicitFocus: false,
                 lastFocusChange: .distantPast,
                 lastFocusedAt: .distantPast,
                 helloReceived: false,
@@ -76,17 +78,27 @@ public final class ClientRegistry: @unchecked Sendable {
             info.windowId = windowId
             info.lastFocusChange = now
             if focused {
+                info.hasExplicitFocus = true
                 info.lastFocusedAt = now
+                // Only one client per browser can hold explicit window focus at a time.
+                for (otherId, var other) in clients where otherId != clientId {
+                    if let pid = info.browserPid, other.browserPid == pid {
+                        other.hasExplicitFocus = false
+                        clients[otherId] = other
+                    }
+                }
+            } else {
+                info.hasExplicitFocus = false
             }
             clients[clientId] = info
         }
     }
 
     /// Returns the best target client(s) for the specified browser (or across all clients if unspecified):
-    /// 1. If a client reports `focused == true`, returns only the most recently focused one.
-    /// 2. If none currently reports `focused == true` (e.g. during browser startup across multiple profiles,
-    ///    or transient macOS WINDOW_ID_NONE), returns all candidate clients ordered by readiness
-    ///    (`helloReceived` first, then most recent `lastFocusedAt`).
+    /// 1. If a client holds explicit focus (`handleFocus(focused: true)`), returns only that client.
+    /// 2. Otherwise (e.g. during browser startup when multiple profiles may all report `focused == true`
+    ///    in `hello`, or transient macOS WINDOW_ID_NONE), returns all candidate clients ordered by
+    ///    readiness (`focused`, `helloReceived`, `lastFocusedAt`).
     /// Never routes to a client known to belong to a different browser.
     public func targetClientIds(forBrowserPid browserPid: pid_t? = nil, bundleId: String? = nil) -> [Int] {
         lock.withLock {
@@ -97,13 +109,22 @@ public final class ClientRegistry: @unchecked Sendable {
             )
             guard !candidates.isEmpty else { return [] }
 
-            if let focused = candidates
-                .filter({ $0.focused })
+            if let explicit = candidates
+                .filter({ $0.hasExplicitFocus })
                 .max(by: { $0.lastFocusChange < $1.lastFocusChange }) {
-                return [focused.clientId]
+                return [explicit.clientId]
             }
+
+            let focusedCandidates = candidates.filter { $0.focused }
+            if focusedCandidates.count == 1 {
+                return [focusedCandidates[0].clientId]
+            }
+
             return candidates
                 .sorted { lhs, rhs in
+                    if lhs.focused != rhs.focused {
+                        return lhs.focused && !rhs.focused
+                    }
                     if lhs.helloReceived != rhs.helloReceived {
                         return lhs.helloReceived && !rhs.helloReceived
                     }

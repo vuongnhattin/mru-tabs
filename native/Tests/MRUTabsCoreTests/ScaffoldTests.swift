@@ -321,6 +321,23 @@ final class ClientRegistryTests: XCTestCase {
         XCTAssertEqual(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome"), [2])
     }
 
+    func testTargetClientIdsBroadcastsWhenBothHellosReportFocused() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.register(clientId: 2, browserPid: 200, browserBundleId: "com.google.Chrome")
+
+        // Both profiles report focused=true during startup hello
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: true, windowId: 10)
+        registry.handleHello(clientId: 2, extVersion: "0.1.0", focused: true, windowId: 10)
+
+        // Must broadcast to both rather than guessing only client 2
+        XCTAssertEqual(Set(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome")), [1, 2])
+
+        // Explicit focus on client 1 narrows down to [1]
+        registry.handleFocus(clientId: 1, focused: true, windowId: 10)
+        XCTAssertEqual(registry.targetClientIds(forBrowserPid: 200, bundleId: "com.google.Chrome"), [1])
+    }
+
     func testFallsBackToBundleIdIfPidDiffers() {
         let registry = ClientRegistry()
         registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
