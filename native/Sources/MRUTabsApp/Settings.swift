@@ -5,7 +5,7 @@ import os
 private let logger = Logger(subsystem: "com.mrutabs", category: "settings")
 
 public final class AppSettings {
-    public static let overlayDelayOptionsMs = [0, 100, 150, 250]
+    public static let overlayDelayOptionsMs = [0, 50, 100, 150, 250]
     public static let defaultTargetBundleIds: [String] = [
         "com.brave.Browser",
         "com.brave.Browser.beta",
