@@ -154,7 +154,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
         statusMenu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit MRU Tabs", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit \(MRUTabsConstants.appDisplayName)", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         statusMenu.addItem(quitItem)
     }

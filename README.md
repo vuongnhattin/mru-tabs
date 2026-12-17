@@ -69,7 +69,8 @@ brew uninstall --cask mru-tabs
 If built from source:
 
 ```sh
-./scripts/uninstall.sh
+./scripts/uninstall.sh        # remove MRUTabs.app
+./scripts/uninstall.sh --dev  # remove MRUTabs (Developer).app
 ```
 
 ## Private by default
@@ -91,12 +92,20 @@ Accessibility is the only macOS permission requested, used solely to intercept `
 
 ```sh
 ./scripts/gen-key.sh
-./scripts/install.sh
+./build.sh --install        # install MRUTabs.app (or ./scripts/install.sh)
 ```
+
+Or install the separate **Developer** variant (`MRUTabs (Developer).app`, bundle ID `com.mrutabs.app.dev`, separate socket `MRUTabs-Dev`, and native host `com.mrutabs.relay.dev`) so it coexists with the official app without overwriting its settings or permissions:
+
+```sh
+./build.sh --dev --install  # install MRUTabs (Developer).app
+```
+
+> **Note:** The unpacked extension in `extension/` automatically connects to `com.mrutabs.relay.dev` (while the Chrome Web Store extension connects to `com.mrutabs.relay`). Avoid running both `MRUTabs.app` and `MRUTabs (Developer).app` simultaneously on the same browser, as both will intercept `Ctrl+Tab`.
 
 Then load the unpacked extension in your browser:
 
-1. Grant **Accessibility** permission to **MRU Tabs** in *System Settings → Privacy & Security → Accessibility*.
+1. Grant **Accessibility** (or per-app control on macOS 27+) permission to **MRU Tabs** (or **MRU Tabs (Developer)**) in *System Settings → Privacy & Security*.
 2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
 
 ### Code signing note
@@ -118,7 +127,8 @@ tccutil reset Accessibility com.mrutabs.app
 Build the signed `.app` bundle only:
 
 ```sh
-./scripts/build-app.sh
+./build.sh                  # build MRUTabs.app
+./build.sh --dev            # build MRUTabs (Developer).app
 ```
 
 Run Swift unit tests (`MRUTabsSharedTests` & `MRUTabsCoreTests`):
@@ -130,7 +140,7 @@ swift test --package-path native
 Run extension unit tests:
 
 ```sh
-node --test extension/test/mru.test.js
+node --test extension/test/*.test.js
 ```
 
 ## When something misbehaves

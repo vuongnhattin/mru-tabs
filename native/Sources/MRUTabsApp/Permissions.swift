@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import MRUTabsShared
 import SwiftUI
 import os
 
@@ -184,9 +185,9 @@ private struct SettingsView: View {
 
     private var permissionHint: String {
         if viewModel.usesPerAppOverride {
-            return "On macOS 27+, go to Privacy & Security → Override System & App Protections, add MRU Tabs, and allow it to control each running browser."
+            return "On macOS 27+, go to Privacy & Security → Override System & App Protections, add \(MRUTabsConstants.appDisplayName), and allow it to control each running browser."
         }
-        return "Enable MRU Tabs in Privacy & Security → Accessibility to intercept Ctrl+Tab in supported browsers."
+        return "Enable \(MRUTabsConstants.appDisplayName) in Privacy & Security → Accessibility to intercept Ctrl+Tab in supported browsers."
     }
 
     var body: some View {
@@ -196,7 +197,7 @@ private struct SettingsView: View {
                     .font(.system(size: 28, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("MRU Tabs")
+                    Text(MRUTabsConstants.appDisplayName)
                         .font(.title3.weight(.semibold))
                     Text("Supported browsers and per-app control permissions")
                         .font(.subheadline)
@@ -372,7 +373,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let hosting = NSHostingController(rootView: SettingsView(viewModel: vm))
         let win = NSWindow(contentViewController: hosting)
-        win.title = "MRU Tabs Settings"
+        win.title = "\(MRUTabsConstants.appDisplayName) Settings"
         win.styleMask = [.titled, .closable, .miniaturizable]
         win.isReleasedWhenClosed = false
         win.delegate = self

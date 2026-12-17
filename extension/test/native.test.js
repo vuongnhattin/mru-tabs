@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NativeClient } from "../src/native.js";
+import { NativeClient, getNativeHostName } from "../src/native.js";
 
 function createChromeMock() {
   const storageSession = new Map();
@@ -202,4 +202,13 @@ test("NativeClient transitions between permission_required and connected on perm
   assert.equal(client.getStatus().lastError, "");
   assert.equal(badge.text, "");
   assert.equal(badge.title, "MRU Tabs");
+});
+
+test("getNativeHostName selects production host for CWS ID and dev host otherwise", () => {
+  createChromeMock();
+  globalThis.chrome.runtime.id = "kbphindbgliclgmhkiebmdlfnofhkjdj";
+  assert.equal(getNativeHostName(), "com.mrutabs.relay");
+
+  globalThis.chrome.runtime.id = "abcdefghijklmnopqrstuvwxyzabcdef";
+  assert.equal(getNativeHostName(), "com.mrutabs.relay.dev");
 });

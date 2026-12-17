@@ -2,10 +2,18 @@
  * Native Messaging connection manager with exponential backoff and status tracking.
  */
 
-const NATIVE_HOST_NAME = "com.mrutabs.relay";
+const CWS_EXTENSION_ID = "kbphindbgliclgmhkiebmdlfnofhkjdj";
+const PROD_NATIVE_HOST_NAME = "com.mrutabs.relay";
+const DEV_NATIVE_HOST_NAME = "com.mrutabs.relay.dev";
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 const CONNECTION_STORAGE_KEY = "nativeConnectionState";
+
+export function getNativeHostName() {
+  return globalThis.chrome?.runtime?.id === CWS_EXTENSION_ID
+    ? PROD_NATIVE_HOST_NAME
+    : DEV_NATIVE_HOST_NAME;
+}
 
 export class NativeClient {
   /**
@@ -118,7 +126,7 @@ export class NativeClient {
 
     let port;
     try {
-      port = chrome.runtime.connectNative(NATIVE_HOST_NAME);
+      port = chrome.runtime.connectNative(getNativeHostName());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn("[MRU Tabs] connectNative threw:", msg);

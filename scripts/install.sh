@@ -5,7 +5,35 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXT_DIR="$ROOT_DIR/extension"
 EXT_ID_FILE="$EXT_DIR/.extension-id"
 DEST_APPS="$HOME/Applications"
-DEST_APP="$DEST_APPS/MRUTabs.app"
+
+DEV=0
+for arg in "$@"; do
+  case "$arg" in
+    --dev) DEV=1 ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "$DEV" -eq 1 ]]; then
+  APP_NAME="MRUTabs (Developer)"
+  DISPLAY_NAME="MRU Tabs (Developer)"
+  EXECUTABLE="MRUTabsDeveloper"
+  BUNDLE_ID="com.mrutabs.app.dev"
+  HOST_NAME="com.mrutabs.relay.dev"
+  BUILD_ARGS=(--dev)
+else
+  APP_NAME="MRUTabs"
+  DISPLAY_NAME="MRU Tabs"
+  EXECUTABLE="MRUTabs"
+  BUNDLE_ID="com.mrutabs.app"
+  HOST_NAME="com.mrutabs.relay"
+  BUILD_ARGS=()
+fi
+
+DEST_APP="$DEST_APPS/$APP_NAME.app"
 RELAY_PATH="$DEST_APP/Contents/MacOS/mrutabs-relay"
 
 if [[ ! -f "$EXT_ID_FILE" ]]; then
@@ -19,17 +47,17 @@ if [[ -z "$EXT_ID" ]]; then
   exit 1
 fi
 
-"$ROOT_DIR/scripts/build-app.sh"
+"$ROOT_DIR/scripts/build-app.sh" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
 
 echo "==> Installing $DEST_APP..."
-osascript -e 'tell application id "com.mrutabs.app" to quit' 2>/dev/null || true
-pkill -x MRUTabs 2>/dev/null || true
+osascript -e "tell application id \"$BUNDLE_ID\" to quit" 2>/dev/null || true
+pkill -x "$EXECUTABLE" 2>/dev/null || true
 sleep 0.3
 
 mkdir -p "$DEST_APPS"
 rm -rf "$DEST_APP"
-cp -R "$ROOT_DIR/build/MRUTabs.app" "$DEST_APP"
-rm -rf "$ROOT_DIR/build/MRUTabs.app"
+cp -R "$ROOT_DIR/build/$APP_NAME.app" "$DEST_APP"
+rm -rf "$ROOT_DIR/build/$APP_NAME.app"
 rmdir "$ROOT_DIR/build" 2>/dev/null || true
 
 CWS_EXT_ID="kbphindbgliclgmhkiebmdlfnofhkjdj"
@@ -42,8 +70,8 @@ fi
 
 MANIFEST_JSON=$(cat <<EOF
 {
-  "name": "com.mrutabs.relay",
-  "description": "MRU Tabs native messaging relay",
+  "name": "$HOST_NAME",
+  "description": "$DISPLAY_NAME native messaging relay",
   "path": "$RELAY_PATH",
   "type": "stdio",
   "allowed_origins": [
@@ -68,8 +96,8 @@ for base_dir in "${BROWSER_DIRS[@]}"; do
   if [[ -d "$base_dir" ]]; then
     host_dir="$base_dir/NativeMessagingHosts"
     mkdir -p "$host_dir"
-    printf '%s\n' "$MANIFEST_JSON" > "$host_dir/com.mrutabs.relay.json"
-    echo "==> Installed native messaging host manifest: $host_dir/com.mrutabs.relay.json"
+    printf '%s\n' "$MANIFEST_JSON" > "$host_dir/$HOST_NAME.json"
+    echo "==> Installed native messaging host manifest: $host_dir/$HOST_NAME.json"
     INSTALLED_HOSTS=$((INSTALLED_HOSTS + 1))
   fi
 done
@@ -78,8 +106,8 @@ if [[ "$INSTALLED_HOSTS" -eq 0 ]]; then
   # Ensure default Brave directory has the manifest even if Brave hasn't been launched yet
   host_dir="$HOME/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts"
   mkdir -p "$host_dir"
-  printf '%s\n' "$MANIFEST_JSON" > "$host_dir/com.mrutabs.relay.json"
-  echo "==> Installed native messaging host manifest: $host_dir/com.mrutabs.relay.json"
+  printf '%s\n' "$MANIFEST_JSON" > "$host_dir/$HOST_NAME.json"
+  echo "==> Installed native messaging host manifest: $host_dir/$HOST_NAME.json"
 fi
 
 echo "==> Launching $DEST_APP..."
@@ -90,8 +118,8 @@ cat <<EOF
 Installation complete!
 
 Next steps:
-1. Grant Accessibility permission to MRU Tabs in:
-   System Settings -> Privacy & Security -> Accessibility
+1. Grant Accessibility / per-app permission to $DISPLAY_NAME ($BUNDLE_ID) in:
+   System Settings -> Privacy & Security
 2. Load the extension in your browser:
    - Open brave://extensions (or chrome://extensions)
    - Enable "Developer mode"
