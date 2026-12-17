@@ -22,23 +22,26 @@ public enum Permissions {
     }
 
     /// Checks whether MRU Tabs can access the given running browser process.
-    /// On macOS 27+, `CGEvent.tapCreateForPid` can return a non-nil port even when
-    /// per-app permission is denied, whereas `AXUIElementCopyAttributeValue`
-    /// returns `.apiDisabled` (-25211) unless permission is granted for that app.
+    /// On macOS 27+, `AXIsProcessTrusted()` returns `true` globally as soon as
+    /// permission is granted for *any* app in Override System & App Protections,
+    /// and `CGEvent.tapCreateForPid` can return a non-nil port even for ungranted
+    /// apps. So we must probe the target PID directly via `AXUIElement`.
     public static func hasAccessToProcess(pid: pid_t) -> Bool {
-        if isAccessibilityTrusted(prompt: false) {
+        if !usesPerAppProtectionOverride && isAccessibilityTrusted(prompt: false) {
             return true
         }
         let element = AXUIElementCreateApplication(pid)
-        var value: CFTypeRef?
-        let err = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
-        logger.notice("AX check for pid=\(pid): err=\(err.rawValue)")
-        return err != .apiDisabled
+        var roleValue: CFTypeRef?
+        let roleErr = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleValue)
+        var winValue: CFTypeRef?
+        let winErr = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &winValue)
+        logger.notice("AX check pid=\(pid): roleErr=\(roleErr.rawValue), winErr=\(winErr.rawValue)")
+        return roleErr != .apiDisabled && winErr != .apiDisabled
     }
 
     public static func openPermissionSettings() {
         let primary = usesPerAppProtectionOverride
-            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
+            ? "x-apple.systempreferences:com.apple.preference.security"
             : "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         if let url = URL(string: primary), NSWorkspace.shared.open(url) {
             return
@@ -74,7 +77,8 @@ private enum BrowserCatalog {
     ]
 
     static func collectStatuses() -> [SupportedBrowserStatus] {
-        let axTrusted = Permissions.isAccessibilityTrusted(prompt: false)
+        let useGlobalAX = !Permissions.usesPerAppProtectionOverride
+            && Permissions.isAccessibilityTrusted(prompt: false)
         let runningByBundleId = Dictionary(
             NSWorkspace.shared.runningApplications.compactMap { app -> (String, pid_t)? in
                 guard let bid = app.bundleIdentifier else { return nil }
@@ -93,7 +97,7 @@ private enum BrowserCatalog {
             let state: BrowserPermissionState
             if !isInstalled {
                 state = .notInstalled
-            } else if axTrusted {
+            } else if useGlobalAX {
                 state = .granted
             } else if let pid {
                 state = Permissions.hasAccessToProcess(pid: pid) ? .granted : .notGranted
