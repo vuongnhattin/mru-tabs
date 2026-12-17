@@ -262,6 +262,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === "getStatus") {
     void (async () => {
       await ensureInitialized();
+      const current = nativeClient.getStatus();
+      if (
+        enabled &&
+        (current.state === "connected" || current.state === "permission_required")
+      ) {
+        nativeClient.send({ type: "check_permission" });
+      }
       sendResponse(buildStatusResponse());
     })();
     return true;

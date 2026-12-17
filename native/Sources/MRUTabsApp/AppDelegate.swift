@@ -22,6 +22,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         },
         onRecheckTap: { [weak self] in
             self?.tryStartEventTap()
+            self?.recheckAllClientPermissions()
         }
     )
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
@@ -44,6 +45,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let statusMenu = NSMenu()
 
     private var accessibilityRetryTimer: Timer?
+    private var permissionRetryTimer: Timer?
+    private var ungrantedClientIds: Set<Int> = []
     private var showOverlayWorkItem: DispatchWorkItem?
     private var watchdogTimer: Timer?
 
@@ -83,6 +86,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     public func applicationWillTerminate(_ notification: Notification) {
         hotKeySuppressor.restore()
         accessibilityRetryTimer?.invalidate()
+        stopPermissionRetryTimer()
         stopWatchdog()
         eventTap?.stop()
         ipcServer.stop()
@@ -229,6 +233,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             if !tap.isRunning || tap.currentTargetPid != nowBrowser.pid {
                 _ = tap.start(forPid: nowBrowser.pid)
             }
+            recheckAllClientPermissions()
         }
 
         if let prevBrowser, prevBrowser != nowBrowser {
@@ -250,6 +255,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         ipcServer.onDisconnect = { [weak self] clientId in
             guard let self else { return }
             self.registry.unregister(clientId: clientId)
+            DispatchQueue.main.async {
+                self.ungrantedClientIds.remove(clientId)
+                if self.ungrantedClientIds.isEmpty {
+                    self.stopPermissionRetryTimer()
+                }
+            }
             let shouldCancel = self.stateLock.withLock { () -> Bool in
                 self.pendingBroadcastClientIds.remove(clientId)
                 if self.activeTargetClientId == clientId {
@@ -284,6 +295,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case let .hello(proto, extVersion, focused, windowId):
             logger.info("Client #\(clientId) hello (v\(extVersion, privacy: .public), proto=\(proto), focused=\(focused))")
             registry.handleHello(clientId: clientId, extVersion: extVersion, focused: focused, windowId: windowId)
+            sendPermissionStatus(to: clientId)
 
         case let .focus(focused, windowId):
             registry.handleFocus(clientId: clientId, focused: focused, windowId: windowId)
@@ -332,6 +344,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                     self.overlayController.applyIcons(icons)
                 }
             }
+
+        case .checkPermission:
+            sendPermissionStatus(to: clientId)
 
         case let .error(sessionId, msg):
             logger.error("Client #\(clientId) error (session=\(sessionId ?? -1)): \(msg, privacy: .public)")
@@ -394,7 +409,84 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             accessibilityRetryTimer?.invalidate()
             accessibilityRetryTimer = nil
             settingsWindowController.refreshIfVisible()
+            recheckAllClientPermissions()
         }
+    }
+
+    private func isPermissionGranted(for client: ClientInfo) -> Bool {
+        if let pid = client.browserPid {
+            return Permissions.hasAccessToProcess(pid: pid)
+        }
+        if let bundleId = client.browserBundleId,
+           let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleId }) {
+            return Permissions.hasAccessToProcess(pid: app.processIdentifier)
+        }
+        if let pid = runningTargetBrowserPid() {
+            return Permissions.hasAccessToProcess(pid: pid)
+        }
+        return !Permissions.usesPerAppProtectionOverride && Permissions.isAccessibilityTrusted(prompt: false)
+    }
+
+    private func permissionDeniedMessage(for browserBundleId: String?) -> String {
+        let browserName: String
+        switch browserBundleId {
+        case "com.brave.Browser":
+            browserName = "Brave Browser"
+        case "com.google.Chrome":
+            browserName = "Google Chrome"
+        default:
+            browserName = "this browser"
+        }
+        if Permissions.usesPerAppProtectionOverride {
+            return "Permission required: Open macOS Privacy & Security → Override System & App Protections, add MRU Tabs, and allow it to control \(browserName)."
+        }
+        return "Permission required: Enable MRU Tabs in macOS Privacy & Security → Accessibility."
+    }
+
+    private func sendPermissionStatus(to clientId: Int) {
+        guard let client = registry.clientInfo(for: clientId) else { return }
+        let granted = isPermissionGranted(for: client)
+        let msg: String? = granted ? nil : permissionDeniedMessage(for: client.browserBundleId)
+        ipcServer.send(.permissionStatus(granted: granted, message: msg), to: clientId)
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if granted {
+                self.ungrantedClientIds.remove(clientId)
+                if self.ungrantedClientIds.isEmpty {
+                    self.stopPermissionRetryTimer()
+                }
+            } else {
+                self.ungrantedClientIds.insert(clientId)
+                self.startPermissionRetryTimer()
+            }
+        }
+    }
+
+    private func recheckAllClientPermissions() {
+        for client in registry.allClients() {
+            sendPermissionStatus(to: client.clientId)
+        }
+    }
+
+    private func startPermissionRetryTimer() {
+        guard permissionRetryTimer == nil else { return }
+        permissionRetryTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let ids = Array(self.ungrantedClientIds)
+            if ids.isEmpty {
+                self.stopPermissionRetryTimer()
+                return
+            }
+            for clientId in ids {
+                self.sendPermissionStatus(to: clientId)
+            }
+        }
+    }
+
+    private func stopPermissionRetryTimer() {
+        permissionRetryTimer?.invalidate()
+        permissionRetryTimer = nil
     }
 
     // MARK: - Action Dispatch & Watchdog

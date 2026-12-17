@@ -4,6 +4,7 @@ const errorMsgEl = document.getElementById("error-msg");
 const STATE_LABELS = {
   connected: "Connected",
   connecting: "Connecting...",
+  permission_required: "Permission Required",
   app_not_running: "App Not Running",
   host_not_found: "Host Not Found",
   disconnected: "Disconnected",
@@ -48,6 +49,14 @@ async function refresh() {
       lastError: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "session" && changes.nativeConnectionState?.newValue) {
+      render(changes.nativeConnectionState.newValue);
+    }
+  });
 }
 
 void refresh();

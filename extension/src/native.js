@@ -54,7 +54,12 @@ export class NativeClient {
       } else {
         await chrome.action.setBadgeText({ text: "!" });
         await chrome.action.setBadgeBackgroundColor({ color: "#D93025" });
-        await chrome.action.setTitle({ title: "MRU Tabs" });
+        await chrome.action.setTitle({
+          title:
+            state === "permission_required"
+              ? "MRU Tabs (Permission Required)"
+              : "MRU Tabs",
+        });
       }
     } catch {
       // Ignore badge errors
@@ -133,6 +138,19 @@ export class NativeClient {
 
       if (message && message.type === "error" && message.message === "app_not_running") {
         void this.#setState("app_not_running", "MRUTabs.app is not running");
+        return;
+      }
+
+      if (message && message.type === "permission_status") {
+        if (message.granted) {
+          void this.#setState("connected", "");
+        } else {
+          const errMsg =
+            typeof message.message === "string" && message.message
+              ? message.message
+              : "Permission not granted for this browser in macOS Privacy & Security settings.";
+          void this.#setState("permission_required", errMsg);
+        }
         return;
       }
 

@@ -173,3 +173,33 @@ test("NativeClient transitions to app_not_running and reconnects immediately on 
   assert.equal(client.getStatus().lastError, "");
   assert.equal(badge.text, "");
 });
+
+test("NativeClient transitions between permission_required and connected on permission_status", async () => {
+  const { badge, ports } = createChromeMock();
+  const client = new NativeClient({
+    onMessage: () => {},
+    getHelloPayload: async () => ({ type: "hello", protocol: 1 }),
+  });
+
+  await client.connect();
+  const port = ports[0];
+  assert.equal(client.getStatus().state, "connected");
+
+  port.triggerMessage({
+    type: "permission_status",
+    granted: false,
+    message: "Permission required for Brave Browser",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(client.getStatus().state, "permission_required");
+  assert.equal(client.getStatus().lastError, "Permission required for Brave Browser");
+  assert.equal(badge.text, "!");
+  assert.equal(badge.title, "MRU Tabs (Permission Required)");
+
+  port.triggerMessage({ type: "permission_status", granted: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(client.getStatus().state, "connected");
+  assert.equal(client.getStatus().lastError, "");
+  assert.equal(badge.text, "");
+  assert.equal(badge.title, "MRU Tabs");
+});

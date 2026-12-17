@@ -32,6 +32,7 @@ public enum ExtensionMessage: Equatable, Sendable {
     case focus(focused: Bool, windowId: Int?)
     case tabs(sessionId: Int, tabs: [TabItem])
     case icons(sessionId: Int, icons: [String: String])
+    case checkPermission
     case error(sessionId: Int?, message: String)
 }
 
@@ -71,6 +72,8 @@ extension ExtensionMessage: Codable {
             let sessionId = try container.decode(Int.self, forKey: .sessionId)
             let icons = try container.decode([String: String].self, forKey: .icons)
             self = .icons(sessionId: sessionId, icons: icons)
+        case "check_permission":
+            self = .checkPermission
         case "error":
             let sessionId = try container.decodeIfPresent(Int.self, forKey: .sessionId)
             let message = try container.decode(String.self, forKey: .message)
@@ -105,6 +108,8 @@ extension ExtensionMessage: Codable {
             try container.encode("icons", forKey: .type)
             try container.encode(sessionId, forKey: .sessionId)
             try container.encode(icons, forKey: .icons)
+        case .checkPermission:
+            try container.encode("check_permission", forKey: .type)
         case let .error(sessionId, message):
             try container.encode("error", forKey: .type)
             try container.encodeIfPresent(sessionId, forKey: .sessionId)
@@ -118,6 +123,7 @@ public enum AppMessage: Equatable, Sendable {
     case commit(sessionId: Int, presses: Int)
     case closeTab(sessionId: Int, tabId: Int)
     case cancel(sessionId: Int)
+    case permissionStatus(granted: Bool, message: String?)
     case error(sessionId: Int?, message: String)
     case hostReady
 }
@@ -128,6 +134,7 @@ extension AppMessage: Codable {
         case sessionId
         case presses
         case tabId
+        case granted
         case message
     }
 
@@ -150,6 +157,10 @@ extension AppMessage: Codable {
         case "cancel":
             let sessionId = try container.decode(Int.self, forKey: .sessionId)
             self = .cancel(sessionId: sessionId)
+        case "permission_status":
+            let granted = try container.decode(Bool.self, forKey: .granted)
+            let message = try container.decodeIfPresent(String.self, forKey: .message)
+            self = .permissionStatus(granted: granted, message: message)
         case "error":
             let sessionId = try container.decodeIfPresent(Int.self, forKey: .sessionId)
             let message = try container.decode(String.self, forKey: .message)
@@ -182,6 +193,10 @@ extension AppMessage: Codable {
         case let .cancel(sessionId):
             try container.encode("cancel", forKey: .type)
             try container.encode(sessionId, forKey: .sessionId)
+        case let .permissionStatus(granted, message):
+            try container.encode("permission_status", forKey: .type)
+            try container.encode(granted, forKey: .granted)
+            try container.encodeIfPresent(message, forKey: .message)
         case let .error(sessionId, message):
             try container.encode("error", forKey: .type)
             try container.encodeIfPresent(sessionId, forKey: .sessionId)

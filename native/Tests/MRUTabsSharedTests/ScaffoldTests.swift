@@ -71,6 +71,7 @@ final class MRUTabsSharedTests: XCTestCase {
                 TabItem(tabId: 10, windowId: 7, title: "Example", url: "https://www.example.com/path")
             ]),
             .icons(sessionId: 3, icons: ["10": "data:image/png;base64,AA=="]),
+            .checkPermission,
             .error(sessionId: 3, message: "boom")
         ]
 
@@ -85,6 +86,8 @@ final class MRUTabsSharedTests: XCTestCase {
             .commit(sessionId: 1, presses: -2),
             .closeTab(sessionId: 1, tabId: 42),
             .cancel(sessionId: 1),
+            .permissionStatus(granted: false, message: "Grant permission"),
+            .permissionStatus(granted: true, message: nil),
             .error(sessionId: nil, message: "app_not_running"),
             .hostReady
         ]

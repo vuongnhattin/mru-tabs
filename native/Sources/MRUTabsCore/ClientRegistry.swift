@@ -146,6 +146,18 @@ public final class ClientRegistry: @unchecked Sendable {
         targetClientId() != nil
     }
 
+    public func clientInfo(for clientId: Int) -> ClientInfo? {
+        lock.withLock {
+            clients[clientId]
+        }
+    }
+
+    public func allClients() -> [ClientInfo] {
+        lock.withLock {
+            Array(clients.values)
+        }
+    }
+
     public func summary() -> ClientRegistrySummary {
         lock.withLock {
             let focused = clients.values
