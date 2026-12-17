@@ -30,7 +30,18 @@ public struct OverlayView: View {
     private static let listPadding: CGFloat = 8
     private static let maxVisibleRows: Int = 12
     private static let panelWidth: CGFloat = 560
+    private static let loadingHeight: CGFloat = 64
     private static let cornerRadius: CGFloat = 12
+
+    public static func preferredSize(tabCount: Int, isLoading: Bool) -> NSSize {
+        if isLoading && tabCount == 0 {
+            return NSSize(width: panelWidth, height: loadingHeight)
+        }
+        let visibleRows = min(max(tabCount, 1), maxVisibleRows)
+        let scrollHeight = CGFloat(visibleRows) * rowContentHeight
+            + CGFloat(max(visibleRows - 1, 0)) * rowSpacing
+        return NSSize(width: panelWidth, height: scrollHeight + listPadding * 2)
+    }
 
     private var scrollViewHeight: CGFloat {
         let visibleRows = min(max(model.tabs.count, 1), Self.maxVisibleRows)

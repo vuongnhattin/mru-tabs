@@ -125,14 +125,22 @@ private enum BrowserCatalog {
 }
 
 private final class SettingsViewModel: ObservableObject {
+    static let customDelayTag = -1
+
     @Published var browsers: [SupportedBrowserStatus] = []
     @Published var overlayDelayMs: Int
+    @Published var isCustomDelay: Bool
+    @Published var customDelayText: String
     @Published var launchAtLogin: Bool
 
     let usesPerAppOverride: Bool
     private let settings: AppSettings
     private let onOverlayDelayChanged: (Int) -> Void
     private let onRecheckTap: () -> Void
+
+    var selectedDelayOption: Int {
+        isCustomDelay ? Self.customDelayTag : overlayDelayMs
+    }
 
     init(
         settings: AppSettings,
@@ -144,14 +152,22 @@ private final class SettingsViewModel: ObservableObject {
         self.usesPerAppOverride = usesPerAppOverride
         self.onOverlayDelayChanged = onOverlayDelayChanged
         self.onRecheckTap = onRecheckTap
-        self.overlayDelayMs = settings.overlayDelayMs
+        let initialDelay = settings.overlayDelayMs
+        self.overlayDelayMs = initialDelay
+        self.isCustomDelay = !AppSettings.overlayDelayOptionsMs.contains(initialDelay)
+        self.customDelayText = String(initialDelay)
         self.launchAtLogin = settings.launchAtLogin
         refreshStatus()
     }
 
     func refreshStatus() {
         browsers = BrowserCatalog.collectStatuses()
-        overlayDelayMs = settings.overlayDelayMs
+        let latestDelay = settings.overlayDelayMs
+        if latestDelay != overlayDelayMs {
+            overlayDelayMs = latestDelay
+            isCustomDelay = !AppSettings.overlayDelayOptionsMs.contains(latestDelay)
+            customDelayText = String(latestDelay)
+        }
         launchAtLogin = settings.launchAtLogin
     }
 
@@ -160,10 +176,30 @@ private final class SettingsViewModel: ObservableObject {
         refreshStatus()
     }
 
+    func selectDelayOption(_ tag: Int) {
+        if tag == Self.customDelayTag {
+            isCustomDelay = true
+            customDelayText = String(overlayDelayMs)
+        } else {
+            isCustomDelay = false
+            customDelayText = String(tag)
+            updateOverlayDelay(tag)
+        }
+    }
+
+    func updateCustomDelayText(_ raw: String) {
+        let digits = raw.filter(\.isNumber)
+        customDelayText = digits
+        if let value = Int(digits) {
+            updateOverlayDelay(max(0, value))
+        }
+    }
+
     func updateOverlayDelay(_ ms: Int) {
-        settings.overlayDelayMs = ms
-        overlayDelayMs = ms
-        onOverlayDelayChanged(ms)
+        let clamped = max(0, ms)
+        settings.overlayDelayMs = clamped
+        overlayDelayMs = clamped
+        onOverlayDelayChanged(clamped)
     }
 
     func updateLaunchAtLogin(_ enabled: Bool) {
@@ -222,24 +258,42 @@ private struct SettingsView: View {
                     .font(.headline)
 
                 VStack(spacing: 0) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text("Overlay Delay")
                             .font(.body)
                             .fixedSize()
                         Spacer()
+                        if viewModel.isCustomDelay {
+                            HStack(spacing: 4) {
+                                TextField(
+                                    "ms",
+                                    text: Binding(
+                                        get: { viewModel.customDelayText },
+                                        set: { viewModel.updateCustomDelayText($0) }
+                                    )
+                                )
+                                .textFieldStyle(.roundedBorder)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 68)
+                                Text("ms")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         Picker(
                             "Overlay Delay",
                             selection: Binding(
-                                get: { viewModel.overlayDelayMs },
-                                set: { viewModel.updateOverlayDelay($0) }
+                                get: { viewModel.selectedDelayOption },
+                                set: { viewModel.selectDelayOption($0) }
                             )
                         ) {
                             ForEach(AppSettings.overlayDelayOptionsMs, id: \.self) { ms in
                                 Text("\(ms) ms").tag(ms)
                             }
+                            Text("Custom").tag(SettingsViewModel.customDelayTag)
                         }
                         .labelsHidden()
-                        .frame(width: 95)
+                        .frame(width: 100)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)

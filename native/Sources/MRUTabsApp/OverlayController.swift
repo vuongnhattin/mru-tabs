@@ -159,10 +159,9 @@ public final class OverlayController {
     }
 
     private func resizeAndCenter() {
-        let fittingSize = hostingView.fittingSize
-        let size = NSSize(
-            width: max(560, fittingSize.width),
-            height: max(64, fittingSize.height)
+        let size = OverlayView.preferredSize(
+            tabCount: viewModel.tabs.count,
+            isLoading: viewModel.isLoading
         )
         let screen = NSScreen.main ?? NSScreen.screens.first
         let frame: NSRect
@@ -174,6 +173,7 @@ public final class OverlayController {
             frame = NSRect(origin: .zero, size: size)
         }
         panel.setFrame(frame, display: true)
+        hostingView.layoutSubtreeIfNeeded()
         panel.invalidateShadow()
     }
 }

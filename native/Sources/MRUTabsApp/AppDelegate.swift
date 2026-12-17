@@ -138,6 +138,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             item.state = (ms == currentDelay) ? .on : .off
             delayMenu.addItem(item)
         }
+        if !AppSettings.overlayDelayOptionsMs.contains(currentDelay) {
+            let customItem = NSMenuItem(
+                title: "Custom (\(currentDelay) ms)...",
+                action: #selector(openSettingsWindow),
+                keyEquivalent: ""
+            )
+            customItem.target = self
+            customItem.state = .on
+            delayMenu.addItem(customItem)
+        } else {
+            let customItem = NSMenuItem(
+                title: "Custom...",
+                action: #selector(openSettingsWindow),
+                keyEquivalent: ""
+            )
+            customItem.target = self
+            delayMenu.addItem(customItem)
+        }
         let delayParent = NSMenuItem(title: "Overlay Delay", action: nil, keyEquivalent: "")
         delayParent.submenu = delayMenu
         statusMenu.addItem(delayParent)
