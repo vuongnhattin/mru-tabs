@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Universal MRUTabs.app
+        env:
+          SWIFT_BUILD_FLAGS: "--arch arm64 --arch x86_64"
+        run: ./scripts/build-app.sh
+
+      - name: Package zip and compute SHA256
+        id: package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP_NAME="MRUTabs-${VERSION}.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/MRUTabs.app "$ZIP_NAME"
+          SHA256="$(shasum -a 256 "$ZIP_NAME" | awk '{print $1}')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.package.outputs.zip_name }}
+          body: |
+            ### Install via Homebrew
+            ```sh
+            brew install --cask --no-quarantine vuongnhattin/tap/mru-tabs
+            ```
+            **SHA256:** `${{ steps.package.outputs.sha256 }}`
+
+      - name: Update Homebrew Cask
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.package.outputs.version }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/vuongnhattin/homebrew-tap.git" tap
+          cd tap
+          sed -i '' "s/version \".*\"/version \"${VERSION}\"/" Casks/mru-tabs.rb
+          sed -i '' "s/sha256 \".*\"/sha256 \"${SHA256}\"/" Casks/mru-tabs.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update mru-tabs to ${VERSION}" || exit 0
+          git push
