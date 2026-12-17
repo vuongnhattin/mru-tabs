@@ -333,8 +333,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             return
         }
 
-        let trusted = Permissions.isAccessibilityTrusted(prompt: true)
-        logger.info("Startup: eventTap failed, axTrusted=\(trusted), browserPid=\(browserPid ?? -1)")
+        let shouldPrompt = !Permissions.usesPerAppProtectionOverride
+        let trusted = Permissions.isAccessibilityTrusted(prompt: shouldPrompt)
+        logger.info("Startup: eventTap failed, axTrusted=\(trusted), perAppOverride=\(!shouldPrompt), browserPid=\(browserPid ?? -1)")
         onboarding.show { [weak self] in
             self?.tryStartEventTap()
         }
