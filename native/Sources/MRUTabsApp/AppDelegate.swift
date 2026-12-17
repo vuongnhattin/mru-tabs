@@ -55,6 +55,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         hotKeySuppressor.recoverOnLaunch()
+        installNativeMessagingHostsIfNeeded()
 
         overlayController = OverlayController()
         overlayController.onRowClicked = { [weak self] index in
@@ -85,6 +86,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         stopWatchdog()
         eventTap?.stop()
         ipcServer.stop()
+    }
+
+    private func installNativeMessagingHostsIfNeeded() {
+        do {
+            let written = try NativeMessagingHostInstaller.installIfBundled()
+            if !written.isEmpty {
+                logger.info("Updated native messaging host manifests: \(written.map(\.path).joined(separator: ", "), privacy: .public)")
+            }
+        } catch {
+            logger.error("Failed to install native messaging host manifests: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - Status Item & Menu

@@ -32,6 +32,14 @@ cp -R "$ROOT_DIR/build/MRUTabs.app" "$DEST_APP"
 rm -rf "$ROOT_DIR/build/MRUTabs.app"
 rmdir "$ROOT_DIR/build" 2>/dev/null || true
 
+CWS_EXT_ID="kbphindbgliclgmhkiebmdlfnofhkjdj"
+if [[ "$EXT_ID" == "$CWS_EXT_ID" ]]; then
+  ALLOWED_ORIGINS="\"chrome-extension://$CWS_EXT_ID/\""
+else
+  ALLOWED_ORIGINS="\"chrome-extension://$CWS_EXT_ID/\",
+    \"chrome-extension://$EXT_ID/\""
+fi
+
 MANIFEST_JSON=$(cat <<EOF
 {
   "name": "com.mrutabs.relay",
@@ -39,7 +47,7 @@ MANIFEST_JSON=$(cat <<EOF
   "path": "$RELAY_PATH",
   "type": "stdio",
   "allowed_origins": [
-    "chrome-extension://$EXT_ID/"
+    $ALLOWED_ORIGINS
   ]
 }
 EOF
