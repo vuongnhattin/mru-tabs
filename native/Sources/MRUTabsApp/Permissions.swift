@@ -251,6 +251,15 @@ private struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                HStack {
+                    Spacer()
+                    Button(permissionButtonTitle) {
+                        Permissions.openPermissionSettings()
+                    }
+                    .fixedSize()
+                    .keyboardShortcut(.defaultAction)
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -325,15 +334,6 @@ private struct SettingsView: View {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                 )
-            }
-
-            HStack {
-                Spacer()
-                Button(permissionButtonTitle) {
-                    Permissions.openPermissionSettings()
-                }
-                .fixedSize()
-                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
