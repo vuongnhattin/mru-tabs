@@ -42,7 +42,7 @@ public enum Permissions {
 
     public static func openPermissionSettings() {
         let primary = usesPerAppProtectionOverride
-            ? "x-apple.systempreferences:com.apple.preference.security"
+            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_AccessibilityApps"
             : "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         if let url = URL(string: primary), NSWorkspace.shared.open(url) {
             return
@@ -183,9 +183,9 @@ private struct SettingsView: View {
             : "Open Accessibility Settings"
     }
 
-    private var permissionHint: String {
+    private var permissionHint: String? {
         if viewModel.usesPerAppOverride {
-            return "On macOS 27+, go to Privacy & Security → Override System & App Protections, add \(MRUTabsConstants.appDisplayName), and allow it to control each running browser."
+            return nil
         }
         return "Enable \(MRUTabsConstants.appDisplayName) in Privacy & Security → Accessibility to intercept Ctrl+Tab in supported browsers."
     }
@@ -196,17 +196,9 @@ private struct SettingsView: View {
                 Image(systemName: "rectangle.stack")
                     .font(.system(size: 28, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MRUTabsConstants.appDisplayName)
-                        .font(.title3.weight(.semibold))
-                    Text("Supported browsers and per-app control permissions")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                Text(MRUTabsConstants.appDisplayName)
+                    .font(.title3.weight(.semibold))
                 Spacer()
-                Button("Refresh") {
-                    viewModel.recheckAndRefresh()
-                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -228,16 +220,19 @@ private struct SettingsView: View {
                         .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                 )
 
-                Text(permissionHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let permissionHint {
+                    Text(permissionHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
-            HStack(spacing: 16) {
+            HStack(spacing: 20) {
                 HStack(spacing: 8) {
                     Text("Overlay Delay:")
                         .font(.callout)
+                        .fixedSize()
                     Picker(
                         "Overlay Delay",
                         selection: Binding(
@@ -261,17 +256,22 @@ private struct SettingsView: View {
                     )
                 )
                 .toggleStyle(.checkbox)
+                .fixedSize()
 
                 Spacer()
+            }
 
+            HStack {
+                Spacer()
                 Button(permissionButtonTitle) {
                     Permissions.openPermissionSettings()
                 }
+                .fixedSize()
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
-        .frame(width: 560)
+        .frame(width: 540)
     }
 }
 
