@@ -2,6 +2,9 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import SwiftUI
+import os
+
+private let logger = Logger(subsystem: "com.mrutabs", category: "permissions")
 
 public enum Permissions {
     /// macOS 27+ restricts global Accessibility to assistive apps and uses
@@ -18,29 +21,19 @@ public enum Permissions {
         return AXIsProcessTrustedWithOptions(options)
     }
 
-    /// Probes whether we can attach a default CGEventTap to the given running process PID.
-    public static func canTapProcess(pid: pid_t) -> Bool {
-        let eventMask: CGEventMask =
-            (1 << CGEventType.keyDown.rawValue) |
-            (1 << CGEventType.keyUp.rawValue) |
-            (1 << CGEventType.flagsChanged.rawValue)
-
-        let callback: CGEventTapCallBack = { _, _, event, _ in
-            Unmanaged.passUnretained(event)
+    /// Checks whether MRU Tabs can access the given running browser process.
+    /// On macOS 27+, `CGEvent.tapCreateForPid` can return a non-nil port even when
+    /// per-app permission is denied, whereas `AXUIElementCopyAttributeValue`
+    /// returns `.apiDisabled` (-25211) unless permission is granted for that app.
+    public static func hasAccessToProcess(pid: pid_t) -> Bool {
+        if isAccessibilityTrusted(prompt: false) {
+            return true
         }
-
-        guard let port = CGEvent.tapCreateForPid(
-            pid: pid,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: eventMask,
-            callback: callback,
-            userInfo: nil
-        ) else {
-            return false
-        }
-        CFMachPortInvalidate(port)
-        return true
+        let element = AXUIElementCreateApplication(pid)
+        var value: CFTypeRef?
+        let err = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
+        logger.notice("AX check for pid=\(pid): err=\(err.rawValue)")
+        return err != .apiDisabled
     }
 
     public static func openPermissionSettings() {
@@ -75,20 +68,12 @@ public struct SupportedBrowserStatus: Identifiable {
 }
 
 private enum BrowserCatalog {
-    static let displayNames: [String: String] = [
-        "com.brave.Browser": "Brave Browser",
-        "com.brave.Browser.beta": "Brave Browser Beta",
-        "com.brave.Browser.nightly": "Brave Browser Nightly",
-        "com.google.Chrome": "Google Chrome",
-        "com.google.Chrome.beta": "Google Chrome Beta",
-        "com.google.Chrome.dev": "Google Chrome Dev",
-        "com.google.Chrome.canary": "Google Chrome Canary"
+    static let supportedBrowsers: [(bundleId: String, displayName: String)] = [
+        ("com.brave.Browser", "Brave Browser"),
+        ("com.google.Chrome", "Google Chrome")
     ]
 
-    static func collectStatuses(
-        activeTapPid: pid_t?,
-        isEventTapRunning: Bool
-    ) -> [SupportedBrowserStatus] {
+    static func collectStatuses() -> [SupportedBrowserStatus] {
         let axTrusted = Permissions.isAccessibilityTrusted(prompt: false)
         let runningByBundleId = Dictionary(
             NSWorkspace.shared.runningApplications.compactMap { app -> (String, pid_t)? in
@@ -98,13 +83,11 @@ private enum BrowserCatalog {
             uniquingKeysWith: { first, _ in first }
         )
 
-        let items: [SupportedBrowserStatus] = AppSettings.defaultTargetBundleIds.map { bundleId in
+        let items: [SupportedBrowserStatus] = supportedBrowsers.map { entry in
+            let bundleId = entry.bundleId
             let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId)
             let isInstalled = appURL != nil
             let icon = appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
-            let displayName = displayNames[bundleId]
-                ?? appURL.map { FileManager.default.displayName(atPath: $0.path) }
-                ?? bundleId
             let pid = runningByBundleId[bundleId]
 
             let state: BrowserPermissionState
@@ -113,18 +96,14 @@ private enum BrowserCatalog {
             } else if axTrusted {
                 state = .granted
             } else if let pid {
-                if isEventTapRunning && activeTapPid == pid {
-                    state = .granted
-                } else {
-                    state = Permissions.canTapProcess(pid: pid) ? .granted : .notGranted
-                }
+                state = Permissions.hasAccessToProcess(pid: pid) ? .granted : .notGranted
             } else {
                 state = .notRunning
             }
 
             return SupportedBrowserStatus(
                 bundleId: bundleId,
-                displayName: displayName,
+                displayName: entry.displayName,
                 icon: icon,
                 isInstalled: isInstalled,
                 runningPid: pid,
@@ -149,36 +128,33 @@ private final class SettingsViewModel: ObservableObject {
 
     let usesPerAppOverride: Bool
     private let settings: AppSettings
-    private let activeTapInfo: () -> (pid: pid_t?, isRunning: Bool)
     private let onOverlayDelayChanged: (Int) -> Void
     private let onRecheckTap: () -> Void
 
     init(
         settings: AppSettings,
         usesPerAppOverride: Bool = Permissions.usesPerAppProtectionOverride,
-        activeTapInfo: @escaping () -> (pid: pid_t?, isRunning: Bool),
         onOverlayDelayChanged: @escaping (Int) -> Void,
         onRecheckTap: @escaping () -> Void
     ) {
         self.settings = settings
         self.usesPerAppOverride = usesPerAppOverride
-        self.activeTapInfo = activeTapInfo
         self.onOverlayDelayChanged = onOverlayDelayChanged
         self.onRecheckTap = onRecheckTap
         self.overlayDelayMs = settings.overlayDelayMs
         self.launchAtLogin = settings.launchAtLogin
-        refresh()
+        refreshStatus()
     }
 
-    func refresh() {
-        onRecheckTap()
-        let tap = activeTapInfo()
-        browsers = BrowserCatalog.collectStatuses(
-            activeTapPid: tap.pid,
-            isEventTapRunning: tap.isRunning
-        )
+    func refreshStatus() {
+        browsers = BrowserCatalog.collectStatuses()
         overlayDelayMs = settings.overlayDelayMs
         launchAtLogin = settings.launchAtLogin
+    }
+
+    func recheckAndRefresh() {
+        onRecheckTap()
+        refreshStatus()
     }
 
     func updateOverlayDelay(_ ms: Int) {
@@ -224,7 +200,7 @@ private struct SettingsView: View {
                 }
                 Spacer()
                 Button("Refresh") {
-                    viewModel.refresh()
+                    viewModel.recheckAndRefresh()
                 }
             }
 
@@ -360,18 +336,15 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var refreshTimer: Timer?
 
     private let settings: AppSettings
-    private let activeTapInfo: () -> (pid: pid_t?, isRunning: Bool)
     private let onOverlayDelayChanged: (Int) -> Void
     private let onRecheckTap: () -> Void
 
     public init(
         settings: AppSettings,
-        activeTapInfo: @escaping () -> (pid: pid_t?, isRunning: Bool),
         onOverlayDelayChanged: @escaping (Int) -> Void,
         onRecheckTap: @escaping () -> Void
     ) {
         self.settings = settings
-        self.activeTapInfo = activeTapInfo
         self.onOverlayDelayChanged = onOverlayDelayChanged
         self.onRecheckTap = onRecheckTap
         super.init()
@@ -379,7 +352,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     public func show() {
         if let window {
-            viewModel?.refresh()
+            viewModel?.refreshStatus()
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             startRefreshTimer()
@@ -388,7 +361,6 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let vm = SettingsViewModel(
             settings: settings,
-            activeTapInfo: activeTapInfo,
             onOverlayDelayChanged: onOverlayDelayChanged,
             onRecheckTap: onRecheckTap
         )
@@ -409,7 +381,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     public func refreshIfVisible() {
         guard window?.isVisible == true else { return }
-        viewModel?.refresh()
+        viewModel?.refreshStatus()
     }
 
     public func windowWillClose(_ notification: Notification) {
@@ -419,7 +391,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func startRefreshTimer() {
         refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            self?.viewModel?.refresh()
+            self?.viewModel?.refreshStatus()
         }
     }
 

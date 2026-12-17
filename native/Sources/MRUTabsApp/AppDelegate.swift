@@ -13,10 +13,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private lazy var ipcServer = IPCServer(targetBundleIds: settings.targetBundleIds)
     private lazy var settingsWindowController = SettingsWindowController(
         settings: settings,
-        activeTapInfo: { [weak self] in
-            guard let self, let tap = self.eventTap else { return (nil, false) }
-            return (tap.currentTargetPid, tap.isRunning)
-        },
         onOverlayDelayChanged: { [weak self] ms in
             guard let self else { return }
             let seconds = TimeInterval(ms) / 1000.0
