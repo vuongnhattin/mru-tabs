@@ -47,7 +47,7 @@ if [[ -z "$EXT_ID" ]]; then
   exit 1
 fi
 
-"$ROOT_DIR/scripts/build-app.sh" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
+"$ROOT_DIR/build.sh" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
 
 echo "==> Installing $DEST_APP..."
 osascript -e "tell application id \"$BUNDLE_ID\" to quit" 2>/dev/null || true

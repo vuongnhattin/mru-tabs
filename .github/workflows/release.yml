@@ -18,7 +18,7 @@ jobs:
       - name: Build Universal MRUTabs.app
         env:
           SWIFT_BUILD_FLAGS: "--arch arm64 --arch x86_64"
-        run: ./scripts/build-app.sh
+        run: ./build.sh
 
       - name: Package zip and compute SHA256
         id: package
