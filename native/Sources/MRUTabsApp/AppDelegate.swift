@@ -11,7 +11,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let settings = AppSettings()
     private let registry = ClientRegistry()
     private lazy var ipcServer = IPCServer(targetBundleIds: settings.targetBundleIds)
-    private let onboarding = OnboardingWindowController()
+    private lazy var settingsWindowController = SettingsWindowController(
+        settings: settings,
+        activeTapInfo: { [weak self] in
+            guard let self, let tap = self.eventTap else { return (nil, false) }
+            return (tap.currentTargetPid, tap.isRunning)
+        },
+        onOverlayDelayChanged: { [weak self] ms in
+            guard let self else { return }
+            let seconds = TimeInterval(ms) / 1000.0
+            self.stateLock.withLock {
+                self.session.overlayDelay = seconds
+            }
+        },
+        onRecheckTap: { [weak self] in
+            self?.tryStartEventTap()
+        }
+    )
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
 
     private struct FrontmostBrowser: Equatable {
@@ -41,7 +57,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        NSApp.setActivationPolicy(.regular)
         hotKeySuppressor.recoverOnLaunch()
 
         overlayController = OverlayController()
@@ -56,6 +72,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         setupFrontmostTracking()
         setupIPC()
         setupEventTap()
+    }
+
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettingsWindow()
+        return true
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
@@ -86,6 +111,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func rebuildMenu() {
         statusMenu.removeAllItems()
 
+        let settingsItem = NSMenuItem(title: "Settings...", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        settingsItem.target = self
+        statusMenu.addItem(settingsItem)
+        statusMenu.addItem(.separator())
+
         // Overlay Delay submenu
         let delayMenu = NSMenu()
         let currentDelay = settings.overlayDelayMs
@@ -115,6 +145,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let quitItem = NSMenuItem(title: "Quit MRU Tabs", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         statusMenu.addItem(quitItem)
+    }
+
+    @objc private func openSettingsWindow() {
+        settingsWindowController.show()
     }
 
     @objc private func selectOverlayDelay(_ sender: NSMenuItem) {
@@ -336,9 +370,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let shouldPrompt = !Permissions.usesPerAppProtectionOverride
         let trusted = Permissions.isAccessibilityTrusted(prompt: shouldPrompt)
         logger.info("Startup: eventTap failed, axTrusted=\(trusted), perAppOverride=\(!shouldPrompt), browserPid=\(browserPid ?? -1)")
-        onboarding.show { [weak self] in
-            self?.tryStartEventTap()
-        }
+        settingsWindowController.show()
         startAccessibilityRetryTimer()
     }
 
@@ -353,7 +385,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if eventTap.start(forPid: runningTargetBrowserPid()) {
             accessibilityRetryTimer?.invalidate()
             accessibilityRetryTimer = nil
-            onboarding.close()
+            settingsWindowController.refreshIfVisible()
         }
     }
 
