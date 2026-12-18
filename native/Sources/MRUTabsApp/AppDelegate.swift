@@ -456,8 +456,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                         self.hotKeySuppressor.restore()
                         self.cancelScheduledOverlay()
                         self.stopWatchdog()
-                        let bundleId = self.stateLock.withLock { self.frontmostBrowser?.bundleId }
-                        self.overlayController.showPrivateWindowBlocked(browserBundleId: bundleId)
+                        self.overlayController.hide()
                     }
                 }
             }
@@ -475,10 +474,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             hasTargetClient: { [weak self] in
                 guard let self else { return false }
                 let frontmost = self.stateLock.withLock { self.frontmostBrowser }
-                return self.registry.hasTargetClient(
+                guard self.registry.hasTargetClient(
                     forBrowserPid: frontmost?.pid,
                     bundleId: frontmost?.bundleId
-                )
+                ) else {
+                    return false
+                }
+                if !self.registry.hasIncognitoAccess(forBrowserPid: frontmost?.pid, bundleId: frontmost?.bundleId),
+                   !self.registry.hasFocusedClient(forBrowserPid: frontmost?.pid, bundleId: frontmost?.bundleId) {
+                    return false
+                }
+                return true
             },
             handleEvent: { [weak self] event in
                 guard let self else { return (.pass, []) }
@@ -623,21 +629,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             switch action {
             case let .sendBegin(sessionId):
                 let frontmost = stateLock.withLock { frontmostBrowser }
-                if let pid = frontmost?.pid,
-                   Permissions.isFrontmostWindowPrivate(pid: pid),
-                   !registry.hasIncognitoAccess(forBrowserPid: pid, bundleId: frontmost?.bundleId) {
-                    hotKeySuppressor.restore()
-                    cancelScheduledOverlay()
-                    stopWatchdog()
-                    stateLock.withLock {
-                        _ = session.handle(.escDown)
-                        activeTargetClientId = nil
-                        pendingBroadcastClientIds.removeAll()
-                        pendingBroadcastSessionId = nil
-                    }
-                    overlayController.showPrivateWindowBlocked(browserBundleId: frontmost?.bundleId)
-                    continue
-                }
                 let targetIds = registry.targetClientIds(
                     forBrowserPid: frontmost?.pid,
                     bundleId: frontmost?.bundleId

@@ -165,6 +165,17 @@ public final class ClientRegistry: @unchecked Sendable {
         targetClientId(forBrowserPid: browserPid, bundleId: bundleId) != nil
     }
 
+    public func hasFocusedClient(forBrowserPid browserPid: pid_t? = nil, bundleId: String? = nil) -> Bool {
+        lock.withLock {
+            let candidates = Self.candidateClients(
+                from: Array(clients.values),
+                forBrowserPid: browserPid,
+                bundleId: bundleId
+            )
+            return candidates.contains { $0.focused || $0.hasExplicitFocus }
+        }
+    }
+
     public var hasTargetClient: Bool {
         targetClientId() != nil
     }
