@@ -260,10 +260,12 @@ private final class SettingsViewModel: ObservableObject {
 private struct SettingsView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
-    private var permissionButtonTitle: String {
-        viewModel.usesPerAppOverride
-            ? "Grant Browser Permission…"
-            : "Grant Accessibility Permission…"
+    private var installedBrowsers: [SupportedBrowserStatus] {
+        viewModel.browsers.filter(\.isInstalled)
+    }
+
+    private var notInstalledBrowsers: [SupportedBrowserStatus] {
+        viewModel.browsers.filter { !$0.isInstalled }
     }
 
     private var permissionHint: String? {
@@ -280,10 +282,19 @@ private struct SettingsView: View {
                     .font(.headline)
 
                 VStack(spacing: 0) {
-                    ForEach(Array(viewModel.browsers.enumerated()), id: \.element.id) { index, browser in
-                        BrowserStatusRow(browser: browser)
-                        if index < viewModel.browsers.count - 1 {
-                            Divider()
+                    if installedBrowsers.isEmpty {
+                        Text("No supported browsers installed.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                    } else {
+                        ForEach(Array(installedBrowsers.enumerated()), id: \.element.id) { index, browser in
+                            BrowserStatusRow(browser: browser)
+                            if index < installedBrowsers.count - 1 {
+                                Divider()
+                            }
                         }
                     }
                 }
@@ -294,20 +305,19 @@ private struct SettingsView: View {
                         .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                 )
 
+                if !notInstalledBrowsers.isEmpty {
+                    let names = notInstalledBrowsers.map(\.displayName).joined(separator: ", ")
+                    Text("Not installed: \(names)")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let permissionHint {
                     Text(permissionHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-
-                HStack {
-                    Spacer()
-                    Button(permissionButtonTitle) {
-                        Permissions.openPermissionSettings()
-                    }
-                    .fixedSize()
-                    .keyboardShortcut(.defaultAction)
                 }
             }
 
@@ -456,13 +466,15 @@ private struct BrowserStatusRow: View {
     private var statusBadge: some View {
         switch browser.permissionState {
         case .granted:
-            Label("Permission Granted", systemImage: "checkmark.circle.fill")
+            Label("Granted", systemImage: "checkmark.circle.fill")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.green)
         case .notGranted:
-            Label("Permission Required", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.orange)
+            Button("Grant…") {
+                Permissions.openPermissionSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
         case .notRunning:
             Label("Not Running", systemImage: "pause.circle")
                 .font(.caption)
