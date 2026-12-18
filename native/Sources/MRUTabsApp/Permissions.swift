@@ -50,6 +50,15 @@ public enum Permissions {
         }
     }
 
+    public static func openBrowserInBackground(bundleId: String) {
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else {
+            return
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.openApplication(at: appURL, configuration: config)
+    }
+
     public static func isFrontmostWindowPrivate(pid: pid_t) -> Bool {
         let appElement = AXUIElementCreateApplication(pid)
         var focusedWindowRef: CFTypeRef?
@@ -487,7 +496,7 @@ private struct SupportedBrowsersSheet: View {
                 .keyboardShortcut(.defaultAction)
             }
 
-            Text("Grant permission for a browser to enable MRU Tabs and show it in Enabled Browsers.")
+            Text("Grant permission to enable MRU Tabs in a browser.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -506,13 +515,6 @@ private struct SupportedBrowsersSheet: View {
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(Color.primary.opacity(0.1), lineWidth: 1)
             )
-
-            if viewModel.usesPerAppOverride {
-                Text("A browser must be running to verify per-app permission on macOS 27+.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
         .padding(20)
         .frame(width: 460)
@@ -542,17 +544,16 @@ private struct SupportedBrowserRow: View {
                 Label("Granted", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
-            case .notGranted:
+            case .notGranted, .notRunning:
                 Button("Grant Permission") {
+                    if browser.permissionState == .notRunning {
+                        Permissions.openBrowserInBackground(bundleId: browser.bundleId)
+                    }
                     Permissions.openPermissionSettings()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .fixedSize()
-            case .notRunning:
-                Label("Not Running", systemImage: "pause.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             case .notInstalled:
                 Text("Not Installed")
                     .font(.caption)
