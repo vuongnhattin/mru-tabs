@@ -10,16 +10,19 @@
       font-size: 13px;
       --surface: color-mix(in srgb, currentColor 5%, transparent);
       --border: color-mix(in srgb, currentColor 11%, transparent);
-      --muted: color-mix(in srgb, currentColor 62%, transparent);
+      --muted: color-mix(in srgb, currentColor 65%, transparent);
       --accent: #5b4df0;
     }
     * {
       box-sizing: border-box;
     }
+    [hidden] {
+      display: none !important;
+    }
     body {
       margin: 0;
-      padding: 14px;
-      width: 300px;
+      padding: 12px 14px;
+      width: 280px;
     }
     .header {
       display: flex;
@@ -34,9 +37,9 @@
       min-width: 0;
     }
     .brand-icon {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
       flex-shrink: 0;
     }
     .brand-title {
@@ -101,100 +104,30 @@
     }
 
     .card {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 9px;
       background: var(--surface);
       border: 1px solid var(--border);
-    }
-    .status-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .status-label {
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 500;
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .badge::before {
-      content: "";
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-    .badge.connected {
-      background: #16a34a24;
-      color: #16a34a;
-    }
-    .badge.error {
-      background: #dc262624;
-      color: #dc2626;
-    }
-    .badge.connecting {
-      background: #ca8a0424;
-      color: #ca8a04;
-    }
-    .badge.disabled {
-      background: color-mix(in srgb, currentColor 12%, transparent);
-      color: var(--muted);
-    }
-
-    .message {
-      margin-top: 8px;
       font-size: 12px;
       line-height: 1.45;
       color: var(--muted);
       overflow-wrap: anywhere;
     }
-    .message.is-error {
+    .card.is-error {
       color: #dc2626;
+      background: #dc262612;
+      border-color: #dc262628;
     }
-
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 6px 10px;
-      border-radius: 7px;
-      font-size: 12px;
+    .download-link {
+      display: inline-block;
+      margin-top: 6px;
+      color: var(--accent);
       font-weight: 500;
       text-decoration: none;
-      cursor: pointer;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, currentColor 7%, transparent);
-      color: inherit;
-      transition: background 0.15s ease;
     }
-    .btn:hover {
-      background: color-mix(in srgb, currentColor 13%, transparent);
-    }
-    .btn-primary {
-      background: var(--accent);
-      border-color: transparent;
-      color: #ffffff;
-    }
-    .btn-primary:hover {
-      background: #4b3de0;
+    .download-link:hover {
+      text-decoration: underline;
     }
   </style>
 </head>
@@ -213,23 +146,16 @@
     </label>
   </div>
 
-  <div class="card">
-    <div class="status-row">
-      <span class="status-label">Status</span>
-      <span id="status-badge" class="badge connecting">Connecting…</span>
-    </div>
-    <div id="status-message" class="message"></div>
-    <div id="actions" class="actions" hidden>
-      <a
-        id="github-link"
-        class="btn btn-primary"
-        href="https://github.com/vuongnhattin/mru-tabs/releases"
-        target="_blank"
-        rel="noopener noreferrer"
-        hidden
-      >Download App</a>
-      <button id="reconnect-btn" class="btn" type="button" hidden>Reconnect</button>
-    </div>
+  <div id="status-card" class="card" hidden>
+    <div id="status-message"></div>
+    <a
+      id="github-link"
+      class="download-link"
+      href="https://github.com/vuongnhattin/mru-tabs/releases"
+      target="_blank"
+      rel="noopener noreferrer"
+      hidden
+    >Download app on GitHub →</a>
   </div>
 
   <script src="status.js"></script>
