@@ -49,6 +49,43 @@ public enum Permissions {
             NSWorkspace.shared.open(fallback)
         }
     }
+
+    public static func isFrontmostWindowPrivate(pid: pid_t) -> Bool {
+        let appElement = AXUIElementCreateApplication(pid)
+        var focusedWindowRef: CFTypeRef?
+        let winErr = AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedWindowRef)
+        guard winErr == .success, let focusedWindow = focusedWindowRef else {
+            return false
+        }
+        var titleRef: CFTypeRef?
+        let titleErr = AXUIElementCopyAttributeValue(focusedWindow as! AXUIElement, kAXTitleAttribute as CFString, &titleRef)
+        guard titleErr == .success, let title = titleRef as? String else {
+            return false
+        }
+        return title.hasSuffix(" — Private")
+            || title.hasSuffix(" - Private")
+            || title.hasSuffix(" — Incognito")
+            || title.hasSuffix(" - Incognito")
+            || title.contains("(Incognito)")
+            || title.contains("(Private)")
+            || title == "Private"
+            || title == "Incognito"
+    }
+
+    public static func openExtensionsSettings(forBundleId bundleId: String?) {
+        let isBrave = bundleId?.hasPrefix("com.brave.") ?? false
+        let scheme = isBrave ? "brave" : "chrome"
+        guard let url = URL(string: "\(scheme)://extensions") else { return }
+
+        if let bundleId,
+           let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config)
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
 }
 
 public enum BrowserPermissionState: Equatable {
@@ -131,6 +168,7 @@ private final class SettingsViewModel: ObservableObject {
     @Published var overlayDelayMs: Int
     @Published var isCustomDelay: Bool
     @Published var customDelayText: String
+    @Published var focusCustomDelayRequestId: UUID?
     @Published var launchAtLogin: Bool
 
     let usesPerAppOverride: Bool
@@ -178,8 +216,7 @@ private final class SettingsViewModel: ObservableObject {
 
     func selectDelayOption(_ tag: Int) {
         if tag == Self.customDelayTag {
-            isCustomDelay = true
-            customDelayText = String(overlayDelayMs)
+            beginCustomDelayEditing()
         } else {
             isCustomDelay = false
             customDelayText = String(tag)
@@ -187,11 +224,23 @@ private final class SettingsViewModel: ObservableObject {
         }
     }
 
+    func beginCustomDelayEditing() {
+        isCustomDelay = true
+        customDelayText = String(overlayDelayMs)
+        focusCustomDelayRequestId = UUID()
+    }
+
+    func stepCustomDelay(by delta: Int) {
+        let next = min(max(0, overlayDelayMs + delta), 5000)
+        customDelayText = String(next)
+        updateOverlayDelay(next)
+    }
+
     func updateCustomDelayText(_ raw: String) {
         let digits = raw.filter(\.isNumber)
         customDelayText = digits
         if let value = Int(digits) {
-            updateOverlayDelay(max(0, value))
+            updateOverlayDelay(min(max(0, value), 10000))
         }
     }
 
@@ -213,8 +262,8 @@ private struct SettingsView: View {
 
     private var permissionButtonTitle: String {
         viewModel.usesPerAppOverride
-            ? "Open Privacy & Security Settings"
-            : "Open Accessibility Settings"
+            ? "Grant Browser Permission…"
+            : "Grant Accessibility Permission…"
     }
 
     private var permissionHint: String? {
@@ -272,23 +321,6 @@ private struct SettingsView: View {
                             .font(.body)
                             .fixedSize()
                         Spacer()
-                        if viewModel.isCustomDelay {
-                            HStack(spacing: 4) {
-                                TextField(
-                                    "ms",
-                                    text: Binding(
-                                        get: { viewModel.customDelayText },
-                                        set: { viewModel.updateCustomDelayText($0) }
-                                    )
-                                )
-                                .textFieldStyle(.roundedBorder)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 68)
-                                Text("ms")
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
                         Picker(
                             "Overlay Delay",
                             selection: Binding(
@@ -302,10 +334,52 @@ private struct SettingsView: View {
                             Text("Custom").tag(SettingsViewModel.customDelayTag)
                         }
                         .labelsHidden()
-                        .frame(width: 100)
+                        .frame(width: 112)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+
+                    if viewModel.isCustomDelay {
+                        Divider()
+
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Custom Delay")
+                                    .font(.callout)
+                                Text("0–2000 ms recommended")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 6) {
+                                CustomDelayTextField(
+                                    text: Binding(
+                                        get: { viewModel.customDelayText },
+                                        set: { viewModel.updateCustomDelayText($0) }
+                                    ),
+                                    focusRequestId: viewModel.focusCustomDelayRequestId
+                                )
+                                .frame(width: 72, height: 22)
+
+                                Text("ms")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+
+                                Stepper(
+                                    "",
+                                    onIncrement: { viewModel.stepCustomDelay(by: 50) },
+                                    onDecrement: { viewModel.stepCustomDelay(by: -50) }
+                                )
+                                .labelsHidden()
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.primary.opacity(0.025))
+                    }
 
                     Divider()
 
@@ -421,9 +495,12 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
-    public func show() {
+    public func show(focusCustomDelay: Bool = false) {
         if let window {
             viewModel?.refreshStatus()
+            if focusCustomDelay {
+                viewModel?.beginCustomDelayEditing()
+            }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             startRefreshTimer()
@@ -435,6 +512,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             onOverlayDelayChanged: onOverlayDelayChanged,
             onRecheckTap: onRecheckTap
         )
+        if focusCustomDelay {
+            vm.beginCustomDelayEditing()
+        }
         self.viewModel = vm
 
         let hosting = NSHostingController(rootView: SettingsView(viewModel: vm))
@@ -469,5 +549,58 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func stopRefreshTimer() {
         refreshTimer?.invalidate()
         refreshTimer = nil
+    }
+}
+
+private struct CustomDelayTextField: NSViewRepresentable {
+    @Binding var text: String
+    let focusRequestId: UUID?
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.delegate = context.coordinator
+        field.isBezeled = true
+        field.bezelStyle = .roundedBezel
+        field.alignment = .right
+        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        field.placeholderString = "ms"
+        field.stringValue = text
+        return field
+    }
+
+    func updateNSView(_ nsView: NSTextField, context: Context) {
+        if nsView.stringValue != text {
+            nsView.stringValue = text
+        }
+        if let focusRequestId, context.coordinator.lastHandledFocusId != focusRequestId {
+            context.coordinator.lastHandledFocusId = focusRequestId
+            DispatchQueue.main.async {
+                guard let window = nsView.window else { return }
+                window.makeFirstResponder(nsView)
+                nsView.selectText(nil)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        @Binding var text: String
+        var lastHandledFocusId: UUID?
+
+        init(text: Binding<String>) {
+            _text = text
+        }
+
+        func controlTextDidChange(_ obj: Notification) {
+            guard let field = obj.object as? NSTextField else { return }
+            let digits = field.stringValue.filter(\.isNumber)
+            if field.stringValue != digits {
+                field.stringValue = digits
+            }
+            text = digits
+        }
     }
 }

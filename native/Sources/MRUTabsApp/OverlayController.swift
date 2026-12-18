@@ -17,6 +17,11 @@ public final class OverlayController {
 
     public var onRowClicked: ((Int) -> Void)?
     public var onCloseTab: ((Int) -> Void)?
+    public var onOpenExtensions: ((String?) -> Void)?
+    public var onDismissNotice: (() -> Void)?
+    public var isShowingPrivateNotice: Bool {
+        viewModel.privateBlockedBundleId != nil
+    }
 
     private static let cornerRadius: CGFloat = 12
 
@@ -57,6 +62,8 @@ public final class OverlayController {
 
         var onSelect: ((Int) -> Void)?
         var onClose: ((Int) -> Void)?
+        var onOpenExt: ((String?) -> Void)?
+        var onDismiss: (() -> Void)?
         let rootView = OverlayView(
             model: viewModel,
             onSelectRow: { idx in
@@ -64,6 +71,12 @@ public final class OverlayController {
             },
             onCloseTab: { tabId in
                 onClose?(tabId)
+            },
+            onOpenExtensions: { bundleId in
+                onOpenExt?(bundleId)
+            },
+            onDismissNotice: {
+                onDismiss?()
             }
         )
         let hosting = NSHostingView(rootView: rootView)
@@ -87,6 +100,12 @@ public final class OverlayController {
         }
         onClose = { [weak self] tabId in
             self?.onCloseTab?(tabId)
+        }
+        onOpenExt = { [weak self] bundleId in
+            self?.onOpenExtensions?(bundleId)
+        }
+        onDismiss = { [weak self] in
+            self?.onDismissNotice?()
         }
     }
 
@@ -112,6 +131,13 @@ public final class OverlayController {
     public func resetForNewSession() {
         viewModel.reset()
         resizeAndCenter()
+    }
+
+    public func showPrivateWindowBlocked(browserBundleId: String?) {
+        viewModel.reset()
+        viewModel.isLoading = false
+        viewModel.privateBlockedBundleId = browserBundleId ?? ""
+        show()
     }
 
     public func setTabs(_ tabs: [TabItem], selectedIndex: Int?) {
@@ -161,7 +187,8 @@ public final class OverlayController {
     private func resizeAndCenter() {
         let size = OverlayView.preferredSize(
             tabCount: viewModel.tabs.count,
-            isLoading: viewModel.isLoading
+            isLoading: viewModel.isLoading,
+            isPrivateBlocked: viewModel.privateBlockedBundleId != nil
         )
         let screen = NSScreen.main ?? NSScreen.screens.first
         let frame: NSRect

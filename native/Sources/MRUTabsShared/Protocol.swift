@@ -28,7 +28,7 @@ public struct TabItem: Codable, Equatable, Hashable, Identifiable, Sendable {
 }
 
 public enum ExtensionMessage: Equatable, Sendable {
-    case hello(protocolVersion: Int, extVersion: String, focused: Bool, windowId: Int?)
+    case hello(protocolVersion: Int, extVersion: String, focused: Bool, windowId: Int?, incognitoAllowed: Bool? = nil)
     case focus(focused: Bool, windowId: Int?)
     case tabs(sessionId: Int, tabs: [TabItem])
     case icons(sessionId: Int, icons: [String: String])
@@ -47,6 +47,7 @@ extension ExtensionMessage: Codable {
         case tabs
         case icons
         case message
+        case incognitoAllowed
     }
 
     public init(from decoder: Decoder) throws {
@@ -59,7 +60,14 @@ extension ExtensionMessage: Codable {
             let extVersion = try container.decode(String.self, forKey: .extVersion)
             let focused = try container.decode(Bool.self, forKey: .focused)
             let windowId = try container.decodeIfPresent(Int.self, forKey: .windowId)
-            self = .hello(protocolVersion: proto, extVersion: extVersion, focused: focused, windowId: windowId)
+            let incognitoAllowed = try container.decodeIfPresent(Bool.self, forKey: .incognitoAllowed)
+            self = .hello(
+                protocolVersion: proto,
+                extVersion: extVersion,
+                focused: focused,
+                windowId: windowId,
+                incognitoAllowed: incognitoAllowed
+            )
         case "focus":
             let focused = try container.decode(Bool.self, forKey: .focused)
             let windowId = try container.decodeIfPresent(Int.self, forKey: .windowId)
@@ -90,12 +98,13 @@ extension ExtensionMessage: Codable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case let .hello(proto, extVersion, focused, windowId):
+        case let .hello(proto, extVersion, focused, windowId, incognitoAllowed):
             try container.encode("hello", forKey: .type)
             try container.encode(proto, forKey: .protocol)
             try container.encode(extVersion, forKey: .extVersion)
             try container.encode(focused, forKey: .focused)
             try container.encode(windowId, forKey: .windowId)
+            try container.encodeIfPresent(incognitoAllowed, forKey: .incognitoAllowed)
         case let .focus(focused, windowId):
             try container.encode("focus", forKey: .type)
             try container.encode(focused, forKey: .focused)

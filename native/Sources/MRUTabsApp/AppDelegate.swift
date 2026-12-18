@@ -67,7 +67,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         overlayController.onCloseTab = { [weak self] tabId in
             self?.handleEventAndDispatch(.overlayCloseClicked(tabId: tabId))
         }
+        overlayController.onOpenExtensions = { [weak self] bundleId in
+            self?.overlayController.hide()
+            Permissions.openExtensionsSettings(forBundleId: bundleId)
+        }
+        overlayController.onDismissNotice = { [weak self] in
+            self?.overlayController.hide()
+        }
 
+        setupMainMenu()
         setupStatusItem()
         setupFrontmostTracking()
         setupIPC()
@@ -105,12 +113,67 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     // MARK: - Status Item & Menu
 
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit \(MRUTabsConstants.appDisplayName)", action: #selector(quitApp), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func makeMenuBarIcon() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { _ in
+            let bars: [(y: CGFloat, width: CGFloat, height: CGFloat, alpha: CGFloat)] = [
+                (y: 12.2, width: 10.0, height: 2.4, alpha: 0.45),
+                (y: 7.8, width: 12.4, height: 2.8, alpha: 0.72),
+                (y: 3.0, width: 15.0, height: 3.4, alpha: 1.0),
+            ]
+            for bar in bars {
+                let rect = NSRect(
+                    x: (size.width - bar.width) / 2.0,
+                    y: bar.y,
+                    width: bar.width,
+                    height: bar.height
+                )
+                NSColor.black.withAlphaComponent(bar.alpha).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 0.9, yRadius: 0.9).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = MRUTabsConstants.appDisplayName
+        return image
+    }
+
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: "MRU Tabs")
-            image?.isTemplate = true
-            button.image = image
+            button.image = makeMenuBarIcon()
         }
         statusMenu.delegate = self
         statusItem.menu = statusMenu
@@ -141,7 +204,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if !AppSettings.overlayDelayOptionsMs.contains(currentDelay) {
             let customItem = NSMenuItem(
                 title: "Custom (\(currentDelay) ms)...",
-                action: #selector(openSettingsWindow),
+                action: #selector(openCustomDelaySettings),
                 keyEquivalent: ""
             )
             customItem.target = self
@@ -150,7 +213,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         } else {
             let customItem = NSMenuItem(
                 title: "Custom...",
-                action: #selector(openSettingsWindow),
+                action: #selector(openCustomDelaySettings),
                 keyEquivalent: ""
             )
             customItem.target = self
@@ -179,6 +242,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     @objc private func openSettingsWindow() {
         settingsWindowController.show()
+    }
+
+    @objc private func openCustomDelaySettings() {
+        settingsWindowController.show(focusCustomDelay: true)
     }
 
     @objc private func selectOverlayDelay(_ sender: NSMenuItem) {
@@ -310,9 +377,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func handleExtensionMessage(clientId: Int, message: ExtensionMessage) {
         switch message {
-        case let .hello(proto, extVersion, focused, windowId):
+        case let .hello(proto, extVersion, focused, windowId, incognitoAllowed):
             logger.info("Client #\(clientId) hello (v\(extVersion, privacy: .public), proto=\(proto), focused=\(focused))")
-            registry.handleHello(clientId: clientId, extVersion: extVersion, focused: focused, windowId: windowId)
+            registry.handleHello(
+                clientId: clientId,
+                extVersion: extVersion,
+                focused: focused,
+                windowId: windowId,
+                incognitoAllowed: incognitoAllowed
+            )
             sendPermissionStatus(to: clientId)
 
         case let .focus(focused, windowId):
@@ -456,9 +529,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             browserName = "this browser"
         }
         if Permissions.usesPerAppProtectionOverride {
-            return "Permission required: Open macOS Privacy & Security → Override System & App Protections, add MRU Tabs, and allow it to control \(browserName)."
+            return "Allow \(MRUTabsConstants.appDisplayName) to control \(browserName) in Privacy & Security → Override System & App Protections."
         }
-        return "Permission required: Enable MRU Tabs in macOS Privacy & Security → Accessibility."
+        return "Enable \(MRUTabsConstants.appDisplayName) in Privacy & Security → Accessibility."
     }
 
     private func sendPermissionStatus(to clientId: Int) {
@@ -530,6 +603,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             switch action {
             case let .sendBegin(sessionId):
                 let frontmost = stateLock.withLock { frontmostBrowser }
+                if let pid = frontmost?.pid,
+                   Permissions.isFrontmostWindowPrivate(pid: pid),
+                   !registry.hasIncognitoAccess(forBrowserPid: pid, bundleId: frontmost?.bundleId) {
+                    hotKeySuppressor.restore()
+                    cancelScheduledOverlay()
+                    stopWatchdog()
+                    stateLock.withLock {
+                        _ = session.handle(.escDown)
+                        activeTargetClientId = nil
+                        pendingBroadcastClientIds.removeAll()
+                        pendingBroadcastSessionId = nil
+                    }
+                    overlayController.showPrivateWindowBlocked(browserBundleId: frontmost?.bundleId)
+                    continue
+                }
                 let targetIds = registry.targetClientIds(
                     forBrowserPid: frontmost?.pid,
                     bundleId: frontmost?.bundleId
@@ -624,7 +712,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                         pendingBroadcastSessionId = nil
                     }
                 }
-                overlayController.hide()
+                if !overlayController.isShowingPrivateNotice {
+                    overlayController.hide()
+                }
             }
         }
     }

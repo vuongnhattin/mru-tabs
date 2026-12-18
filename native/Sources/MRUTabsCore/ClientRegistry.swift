@@ -12,6 +12,7 @@ public struct ClientInfo: Sendable {
     public var helloReceived: Bool
     public var extVersion: String?
     public var windowId: Int?
+    public var incognitoAllowed: Bool
 }
 
 public struct ClientRegistrySummary: Sendable {
@@ -43,7 +44,8 @@ public final class ClientRegistry: @unchecked Sendable {
                 lastFocusedAt: .distantPast,
                 helloReceived: false,
                 extVersion: nil,
-                windowId: nil
+                windowId: nil,
+                incognitoAllowed: true
             )
         }
     }
@@ -54,7 +56,13 @@ public final class ClientRegistry: @unchecked Sendable {
         }
     }
 
-    public func handleHello(clientId: Int, extVersion: String, focused: Bool, windowId: Int?) {
+    public func handleHello(
+        clientId: Int,
+        extVersion: String,
+        focused: Bool,
+        windowId: Int?,
+        incognitoAllowed: Bool? = nil
+    ) {
         lock.withLock {
             guard var info = clients[clientId] else { return }
             let now = Date()
@@ -62,11 +70,26 @@ public final class ClientRegistry: @unchecked Sendable {
             info.extVersion = extVersion
             info.focused = focused
             info.windowId = windowId
+            if let incognitoAllowed {
+                info.incognitoAllowed = incognitoAllowed
+            }
             if focused {
                 info.lastFocusChange = now
                 info.lastFocusedAt = now
             }
             clients[clientId] = info
+        }
+    }
+
+    public func hasIncognitoAccess(forBrowserPid browserPid: pid_t?, bundleId: String?) -> Bool {
+        lock.withLock {
+            let candidates = Self.candidateClients(
+                from: Array(clients.values),
+                forBrowserPid: browserPid,
+                bundleId: bundleId
+            )
+            guard !candidates.isEmpty else { return true }
+            return candidates.contains { $0.incognitoAllowed }
         }
     }
 

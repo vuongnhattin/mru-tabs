@@ -8,6 +8,7 @@ public final class OverlayViewModel: ObservableObject {
     @Published public var hoveredTabId: Int? = nil
     @Published public var icons: [Int: NSImage] = [:]
     @Published public var isLoading: Bool = true
+    @Published public var privateBlockedBundleId: String? = nil
 
     public init() {}
 
@@ -17,6 +18,7 @@ public final class OverlayViewModel: ObservableObject {
         hoveredTabId = nil
         icons = [:]
         isLoading = true
+        privateBlockedBundleId = nil
     }
 }
 
@@ -24,6 +26,8 @@ public struct OverlayView: View {
     @ObservedObject public var model: OverlayViewModel
     public let onSelectRow: (Int) -> Void
     public let onCloseTab: (Int) -> Void
+    public let onOpenExtensions: (String?) -> Void
+    public let onDismissNotice: () -> Void
 
     private static let rowContentHeight: CGFloat = 40
     private static let rowSpacing: CGFloat = 2
@@ -31,10 +35,14 @@ public struct OverlayView: View {
     private static let maxVisibleRows: Int = 12
     private static let panelWidth: CGFloat = 560
     private static let loadingHeight: CGFloat = 64
+    private static let noticeHeight: CGFloat = 76
     private static let cornerRadius: CGFloat = 12
 
-    public static func preferredSize(tabCount: Int, isLoading: Bool) -> NSSize {
-        if isLoading && tabCount == 0 {
+    public static func preferredSize(tabCount: Int, isLoading: Bool, isPrivateBlocked: Bool = false) -> NSSize {
+        if isPrivateBlocked {
+            return NSSize(width: panelWidth, height: noticeHeight)
+        }
+        if (isLoading || tabCount == 0) && tabCount == 0 {
             return NSSize(width: panelWidth, height: loadingHeight)
         }
         let visibleRows = min(max(tabCount, 1), maxVisibleRows)
@@ -52,16 +60,54 @@ public struct OverlayView: View {
     public init(
         model: OverlayViewModel,
         onSelectRow: @escaping (Int) -> Void,
-        onCloseTab: @escaping (Int) -> Void
+        onCloseTab: @escaping (Int) -> Void,
+        onOpenExtensions: @escaping (String?) -> Void = { _ in },
+        onDismissNotice: @escaping () -> Void = {}
     ) {
         self.model = model
         self.onSelectRow = onSelectRow
         self.onCloseTab = onCloseTab
+        self.onOpenExtensions = onOpenExtensions
+        self.onDismissNotice = onDismissNotice
     }
 
     public var body: some View {
         Group {
-            if model.isLoading && model.tabs.isEmpty {
+            if let bundleId = model.privateBlockedBundleId {
+                HStack(spacing: 12) {
+                    Image(systemName: "eye.slash.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.orange)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Private window access disabled")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Enable \"Allow in Private\" / \"Allow in Incognito\" in Extensions settings.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Button("Open Extensions") {
+                        onOpenExtensions(bundleId)
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+
+                    Button(action: onDismissNotice) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+                .frame(width: Self.panelWidth, height: Self.noticeHeight)
+            } else if model.isLoading && model.tabs.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
                         .controlSize(.small)
@@ -69,7 +115,16 @@ public struct OverlayView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
-                .frame(width: Self.panelWidth, height: 64)
+                .frame(width: Self.panelWidth, height: Self.loadingHeight)
+            } else if model.tabs.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "macwindow")
+                        .foregroundStyle(.secondary)
+                    Text("No tabs available in this window")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: Self.panelWidth, height: Self.loadingHeight)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: true) {
