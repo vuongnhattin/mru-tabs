@@ -88,8 +88,9 @@ public final class ClientRegistry: @unchecked Sendable {
                 forBrowserPid: browserPid,
                 bundleId: bundleId
             )
-            guard !candidates.isEmpty else { return true }
-            return candidates.contains { $0.incognitoAllowed }
+            let ready = candidates.filter { $0.helloReceived }
+            guard !ready.isEmpty else { return false }
+            return ready.contains { $0.incognitoAllowed }
         }
     }
 
