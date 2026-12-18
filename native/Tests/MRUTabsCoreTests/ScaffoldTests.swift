@@ -345,4 +345,35 @@ final class ClientRegistryTests: XCTestCase {
 
         XCTAssertEqual(registry.targetClientId(forBrowserPid: 999, bundleId: "com.google.Chrome"), 1)
     }
+
+    func testHasIncognitoAccessIgnoresUninitializedClients() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.register(clientId: 2, browserPid: 200, browserBundleId: "com.google.Chrome")
+
+        // Before any hello is received, incognito access is false
+        XCTAssertFalse(registry.hasIncognitoAccess(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+
+        // Client 1 completes hello with incognitoAllowed=false; uninitialized client 2 must not override it
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: false, windowId: nil, incognitoAllowed: false)
+        XCTAssertFalse(registry.hasIncognitoAccess(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+
+        // Once client 2 reports incognitoAllowed=true, browser has incognito access
+        registry.handleHello(clientId: 2, extVersion: "0.1.0", focused: false, windowId: nil, incognitoAllowed: true)
+        XCTAssertTrue(registry.hasIncognitoAccess(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+    }
+
+    func testHasFocusedClientTracksFocusTransitions() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 200, browserBundleId: "com.google.Chrome")
+        registry.handleHello(clientId: 1, extVersion: "0.1.0", focused: false, windowId: nil, incognitoAllowed: false)
+
+        XCTAssertFalse(registry.hasFocusedClient(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+
+        registry.handleFocus(clientId: 1, focused: true, windowId: 10)
+        XCTAssertTrue(registry.hasFocusedClient(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+
+        registry.handleFocus(clientId: 1, focused: false, windowId: nil)
+        XCTAssertFalse(registry.hasFocusedClient(forBrowserPid: 200, bundleId: "com.google.Chrome"))
+    }
 }
