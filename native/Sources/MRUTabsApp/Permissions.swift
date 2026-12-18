@@ -163,8 +163,10 @@ private enum BrowserCatalog {
 
 private final class SettingsViewModel: ObservableObject {
     static let customDelayTag = -1
+    private static let knownGrantedKey = "knownGrantedBrowserBundleIds"
 
     @Published var browsers: [SupportedBrowserStatus] = []
+    @Published var knownGrantedBundleIds: Set<String> = []
     @Published var overlayDelayMs: Int
     @Published var isCustomDelay: Bool
     @Published var customDelayText: String
@@ -180,6 +182,12 @@ private final class SettingsViewModel: ObservableObject {
         isCustomDelay ? Self.customDelayTag : overlayDelayMs
     }
 
+    var enabledBrowsers: [SupportedBrowserStatus] {
+        browsers.filter {
+            $0.isInstalled && ($0.permissionState == .granted || knownGrantedBundleIds.contains($0.bundleId))
+        }
+    }
+
     init(
         settings: AppSettings,
         usesPerAppOverride: Bool = Permissions.usesPerAppProtectionOverride,
@@ -190,6 +198,7 @@ private final class SettingsViewModel: ObservableObject {
         self.usesPerAppOverride = usesPerAppOverride
         self.onOverlayDelayChanged = onOverlayDelayChanged
         self.onRecheckTap = onRecheckTap
+        self.knownGrantedBundleIds = Set(UserDefaults.standard.stringArray(forKey: Self.knownGrantedKey) ?? [])
         let initialDelay = settings.overlayDelayMs
         self.overlayDelayMs = initialDelay
         self.isCustomDelay = !AppSettings.overlayDelayOptionsMs.contains(initialDelay)
@@ -199,7 +208,21 @@ private final class SettingsViewModel: ObservableObject {
     }
 
     func refreshStatus() {
-        browsers = BrowserCatalog.collectStatuses()
+        let statuses = BrowserCatalog.collectStatuses()
+        var updatedKnown = knownGrantedBundleIds
+        for status in statuses {
+            if status.permissionState == .granted {
+                updatedKnown.insert(status.bundleId)
+            } else if status.permissionState == .notGranted || !status.isInstalled {
+                updatedKnown.remove(status.bundleId)
+            }
+        }
+        if updatedKnown != knownGrantedBundleIds {
+            knownGrantedBundleIds = updatedKnown
+            UserDefaults.standard.set(Array(updatedKnown).sorted(), forKey: Self.knownGrantedKey)
+        }
+        browsers = statuses
+
         let latestDelay = settings.overlayDelayMs
         if latestDelay != overlayDelayMs {
             overlayDelayMs = latestDelay
@@ -259,14 +282,7 @@ private final class SettingsViewModel: ObservableObject {
 
 private struct SettingsView: View {
     @ObservedObject var viewModel: SettingsViewModel
-
-    private var installedBrowsers: [SupportedBrowserStatus] {
-        viewModel.browsers.filter(\.isInstalled)
-    }
-
-    private var notInstalledBrowsers: [SupportedBrowserStatus] {
-        viewModel.browsers.filter { !$0.isInstalled }
-    }
+    @State private var showingSupportedBrowsers = false
 
     private var permissionHint: String? {
         if viewModel.usesPerAppOverride {
@@ -278,21 +294,28 @@ private struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Supported Browsers")
-                    .font(.headline)
+                HStack {
+                    Text("Enabled Browsers")
+                        .font(.headline)
+                    Spacer()
+                    Button("Add Browser…") {
+                        showingSupportedBrowsers = true
+                    }
+                    .controlSize(.small)
+                }
 
                 VStack(spacing: 0) {
-                    if installedBrowsers.isEmpty {
-                        Text("No supported browsers installed.")
+                    if viewModel.enabledBrowsers.isEmpty {
+                        Text("No browsers enabled yet. Click “Add Browser…” to grant permission.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 12)
                     } else {
-                        ForEach(Array(installedBrowsers.enumerated()), id: \.element.id) { index, browser in
-                            BrowserStatusRow(browser: browser)
-                            if index < installedBrowsers.count - 1 {
+                        ForEach(Array(viewModel.enabledBrowsers.enumerated()), id: \.element.id) { index, browser in
+                            EnabledBrowserRow(browser: browser)
+                            if index < viewModel.enabledBrowsers.count - 1 {
                                 Divider()
                             }
                         }
@@ -305,20 +328,15 @@ private struct SettingsView: View {
                         .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                 )
 
-                if !notInstalledBrowsers.isEmpty {
-                    let names = notInstalledBrowsers.map(\.displayName).joined(separator: ", ")
-                    Text("Not installed: \(names)")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
                 if let permissionHint {
                     Text(permissionHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            .sheet(isPresented: $showingSupportedBrowsers) {
+                SupportedBrowsersSheet(viewModel: viewModel)
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -425,25 +443,101 @@ private struct SettingsView: View {
     }
 }
 
-private struct BrowserStatusRow: View {
+private struct EnabledBrowserRow: View {
     let browser: SupportedBrowserStatus
 
     var body: some View {
         HStack(spacing: 10) {
-            Group {
-                if let icon = browser.icon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                } else {
-                    Image(systemName: "globe")
-                        .resizable()
-                        .padding(4)
-                        .foregroundStyle(.secondary)
+            BrowserIconView(browser: browser)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(browser.displayName)
+                    .font(.body.weight(.medium))
+                Text(browser.bundleId)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer()
+
+            switch browser.permissionState {
+            case .granted:
+                Label("Granted", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+            case .notRunning:
+                Label("Not Running", systemImage: "pause.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .notGranted, .notInstalled:
+                EmptyView()
+            }
+
+            Button("Revoke…") {
+                Permissions.openPermissionSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Open System Settings to revoke permission for this browser")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+private struct SupportedBrowsersSheet: View {
+    @ObservedObject var viewModel: SettingsViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Supported Browsers")
+                    .font(.headline)
+                Spacer()
+                Button("Done") {
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+
+            Text("Grant permission for a browser to enable MRU Tabs and show it in Enabled Browsers.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 0) {
+                ForEach(Array(viewModel.browsers.enumerated()), id: \.element.id) { index, browser in
+                    SupportedBrowserRow(browser: browser)
+                    if index < viewModel.browsers.count - 1 {
+                        Divider()
+                    }
                 }
             }
-            .frame(width: 24, height: 24)
-            .opacity(browser.isInstalled ? 1.0 : 0.45)
+            .background(Color(nsColor: .controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+            )
+
+            if viewModel.usesPerAppOverride {
+                Text("A browser must be running to verify per-app permission on macOS 27+.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+    }
+}
+
+private struct SupportedBrowserRow: View {
+    let browser: SupportedBrowserStatus
+
+    var body: some View {
+        HStack(spacing: 10) {
+            BrowserIconView(browser: browser)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(browser.displayName)
@@ -456,34 +550,50 @@ private struct BrowserStatusRow: View {
 
             Spacer()
 
-            statusBadge
+            switch browser.permissionState {
+            case .granted:
+                Label("Granted", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+            case .notGranted:
+                Button("Grant…") {
+                    Permissions.openPermissionSettings()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            case .notRunning:
+                Label("Not Running", systemImage: "pause.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .notInstalled:
+                Text("Not Installed")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
+}
 
-    @ViewBuilder
-    private var statusBadge: some View {
-        switch browser.permissionState {
-        case .granted:
-            Label("Granted", systemImage: "checkmark.circle.fill")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.green)
-        case .notGranted:
-            Button("Grant…") {
-                Permissions.openPermissionSettings()
+private struct BrowserIconView: View {
+    let browser: SupportedBrowserStatus
+
+    var body: some View {
+        Group {
+            if let icon = browser.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                Image(systemName: "globe")
+                    .resizable()
+                    .padding(4)
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        case .notRunning:
-            Label("Not Running", systemImage: "pause.circle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        case .notInstalled:
-            Text("Not Installed")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
         }
+        .frame(width: 24, height: 24)
+        .opacity(browser.isInstalled ? 1.0 : 0.45)
     }
 }
 
