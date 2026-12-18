@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>MRU Tabs Status</title>
+  <title>MRU Tabs</title>
   <style>
     :root {
       color-scheme: light dark;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
       font-size: 13px;
+      --surface: color-mix(in srgb, currentColor 5%, transparent);
+      --border: color-mix(in srgb, currentColor 11%, transparent);
+      --muted: color-mix(in srgb, currentColor 62%, transparent);
+      --accent: #5b4df0;
     }
     * {
       box-sizing: border-box;
@@ -15,7 +19,7 @@
     body {
       margin: 0;
       padding: 14px;
-      width: 280px;
+      width: 300px;
     }
     .header {
       display: flex;
@@ -23,17 +27,102 @@
       align-items: center;
       gap: 10px;
     }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
     h1 {
       margin: 0;
       font-size: 14px;
       font-weight: 600;
       letter-spacing: -0.01em;
     }
+    .dev-tag {
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--accent);
+    }
+    /* Toggle switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 34px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      border-radius: 999px;
+      background: color-mix(in srgb, currentColor 22%, transparent);
+      transition: background 0.18s ease;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 0.18s ease;
+    }
+    .switch input:checked + .slider {
+      background: #16a34a;
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(14px);
+    }
+
+    .card {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
     .badge {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 3px 8px;
+      padding: 2px 8px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
@@ -61,33 +150,88 @@
     }
     .badge.disabled {
       background: color-mix(in srgb, currentColor 12%, transparent);
-      color: color-mix(in srgb, currentColor 70%, transparent);
+      color: var(--muted);
     }
-    .error-msg {
-      margin-top: 10px;
-      padding: 8px 10px;
-      border-radius: 8px;
+
+    .message {
+      margin-top: 8px;
       font-size: 12px;
       line-height: 1.45;
+      color: var(--muted);
       overflow-wrap: anywhere;
-      white-space: normal;
     }
-    .error-msg.is-error {
-      background: #dc262618;
+    .message.is-error {
       color: #dc2626;
     }
-    .error-msg.is-muted {
-      background: color-mix(in srgb, currentColor 8%, transparent);
-      color: color-mix(in srgb, currentColor 75%, transparent);
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, currentColor 7%, transparent);
+      color: inherit;
+      transition: background 0.15s ease;
+    }
+    .btn:hover {
+      background: color-mix(in srgb, currentColor 13%, transparent);
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #4b3de0;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>MRU Tabs</h1>
-    <span id="status-badge" class="badge connecting">Connecting...</span>
+    <div class="brand">
+      <img class="brand-icon" src="../icons/32.png" alt="MRU Tabs">
+      <div class="brand-title">
+        <h1>MRU Tabs</h1>
+        <span id="dev-tag" class="dev-tag" hidden>DEV</span>
+      </div>
+    </div>
+    <label class="switch" title="Enable or disable MRU Tabs">
+      <input id="toggle-enabled" type="checkbox" checked>
+      <span class="slider"></span>
+    </label>
   </div>
-  <div id="error-msg" class="error-msg" hidden></div>
+
+  <div class="card">
+    <div class="status-row">
+      <span class="status-label">Status</span>
+      <span id="status-badge" class="badge connecting">Connecting…</span>
+    </div>
+    <div id="status-message" class="message"></div>
+    <div id="actions" class="actions" hidden>
+      <a
+        id="github-link"
+        class="btn btn-primary"
+        href="https://github.com/vuongnhattin/mru-tabs/releases"
+        target="_blank"
+        rel="noopener noreferrer"
+        hidden
+      >Download App</a>
+      <button id="reconnect-btn" class="btn" type="button" hidden>Reconnect</button>
+    </div>
+  </div>
+
   <script src="status.js"></script>
 </body>
 </html>

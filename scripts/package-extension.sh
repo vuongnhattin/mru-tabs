@@ -27,6 +27,7 @@ src_path, dst_path = sys.argv[1], sys.argv[2]
 with open(src_path, "r", encoding="utf-8") as f:
     data = json.load(f)
 
+data["name"] = "MRU Tabs"
 data.pop("key", None)
 
 with open(dst_path, "w", encoding="utf-8") as f:

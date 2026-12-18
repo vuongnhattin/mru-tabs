@@ -33,12 +33,21 @@ const nativeClient = new NativeClient({
   getHelloPayload: async () => {
     await ensureInitialized();
     const manifest = chrome.runtime.getManifest();
+    let incognitoAllowed = null;
+    try {
+      if (chrome.extension?.isAllowedIncognitoAccess) {
+        incognitoAllowed = await chrome.extension.isAllowedIncognitoAccess();
+      }
+    } catch {
+      incognitoAllowed = null;
+    }
     return {
       type: "hello",
       protocol: 1,
       extVersion: manifest.version || "0.1.0",
       focused: focusState.focused,
       windowId: focusState.windowId,
+      incognitoAllowed,
     };
   },
 });
