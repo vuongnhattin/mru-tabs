@@ -32,6 +32,24 @@ export class SessionManager {
       let windowId = ctx.getFocusedWindowId();
       if (typeof windowId !== "number" || windowId === chrome.windows.WINDOW_ID_NONE) {
         const lastWin = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+        if (!lastWin || !lastWin.focused) {
+          let incognitoAllowed = true;
+          try {
+            if (chrome.extension?.isAllowedIncognitoAccess) {
+              incognitoAllowed = await chrome.extension.isAllowedIncognitoAccess();
+            }
+          } catch {
+            incognitoAllowed = true;
+          }
+          if (!incognitoAllowed) {
+            ctx.sendMessage({
+              type: "error",
+              sessionId,
+              message: "incognito_not_allowed",
+            });
+            return;
+          }
+        }
         windowId = lastWin?.id ?? null;
       }
 

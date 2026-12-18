@@ -441,6 +441,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
         case let .error(sessionId, msg):
             logger.error("Client #\(clientId) error (session=\(sessionId ?? -1)): \(msg, privacy: .public)")
+            if msg == "incognito_not_allowed" {
+                let shouldShow = stateLock.withLock { () -> Bool in
+                    guard sessionId == nil || session.activeSessionId == sessionId else { return false }
+                    _ = session.handle(.escDown)
+                    activeTargetClientId = nil
+                    pendingBroadcastClientIds.removeAll()
+                    pendingBroadcastSessionId = nil
+                    return true
+                }
+                if shouldShow {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.hotKeySuppressor.restore()
+                        self.cancelScheduledOverlay()
+                        self.stopWatchdog()
+                        let bundleId = self.stateLock.withLock { self.frontmostBrowser?.bundleId }
+                        self.overlayController.showPrivateWindowBlocked(browserBundleId: bundleId)
+                    }
+                }
+            }
         }
     }
 
