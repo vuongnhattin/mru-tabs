@@ -53,20 +53,20 @@ export class NativeClient {
       if (state === "connected") {
         await chrome.action.setBadgeText({ text: "" });
         await chrome.action.setTitle({ title: "MRU Tabs" });
-      } else if (state === "disabled" || state === "app_not_running") {
+      } else if (state === "disabled") {
         await chrome.action.setBadgeText({ text: "OFF" });
         await chrome.action.setBadgeBackgroundColor({ color: "#6B7280" });
-        await chrome.action.setTitle({
-          title: state === "disabled" ? "MRU Tabs (Off)" : "MRU Tabs (App Not Running)",
-        });
+        await chrome.action.setTitle({ title: "MRU Tabs (Off)" });
       } else {
         await chrome.action.setBadgeText({ text: "!" });
         await chrome.action.setBadgeBackgroundColor({ color: "#D93025" });
+        const titles = {
+          app_not_running: "MRU Tabs (App Not Running)",
+          permission_required: "MRU Tabs (Permission Required)",
+          host_not_found: "MRU Tabs (App Not Installed)",
+        };
         await chrome.action.setTitle({
-          title:
-            state === "permission_required"
-              ? "MRU Tabs (Permission Required)"
-              : "MRU Tabs",
+          title: titles[state] || "MRU Tabs",
         });
       }
     } catch {
