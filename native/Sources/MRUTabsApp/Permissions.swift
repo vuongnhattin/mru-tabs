@@ -460,25 +460,11 @@ private struct EnabledBrowserRow: View {
 
             Spacer()
 
-            switch browser.permissionState {
-            case .granted:
-                Label("Granted", systemImage: "checkmark.circle.fill")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.green)
-            case .notRunning:
+            if browser.permissionState == .notRunning {
                 Label("Not Running", systemImage: "pause.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            case .notGranted, .notInstalled:
-                EmptyView()
             }
-
-            Button("Revoke…") {
-                Permissions.openPermissionSettings()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help("Open System Settings to revoke permission for this browser")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -528,7 +514,7 @@ private struct SupportedBrowsersSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 440)
+        .frame(width: 460)
     }
 }
 
@@ -556,11 +542,12 @@ private struct SupportedBrowserRow: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
             case .notGranted:
-                Button("Grant…") {
+                Button("Grant Permission") {
                     Permissions.openPermissionSettings()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .fixedSize()
             case .notRunning:
                 Label("Not Running", systemImage: "pause.circle")
                     .font(.caption)
