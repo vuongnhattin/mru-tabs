@@ -49,8 +49,11 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 
 ```sh
 brew install --cask vuongnhattin/tap/mru-tabs
+xattr -cr /Applications/MRUTabs.app
 open /Applications/MRUTabs.app
 ```
+
+> **Note:** `xattr -cr` clears the macOS Gatekeeper quarantine attribute so macOS won't block the app on first launch (the release binary is not notarized with an Apple Developer ID).
 
 Then finish setup in your Mac and browser:
 
