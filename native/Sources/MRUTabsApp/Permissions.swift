@@ -488,7 +488,7 @@ private struct SupportedBrowsersSheet: View {
             }
 
             Text("Grant permission for a browser to enable MRU Tabs and show it in Enabled Browsers.")
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -509,8 +509,9 @@ private struct SupportedBrowsersSheet: View {
 
             if viewModel.usesPerAppOverride {
                 Text("A browser must be running to verify per-app permission on macOS 27+.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(20)
