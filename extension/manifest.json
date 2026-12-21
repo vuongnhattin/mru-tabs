@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "MRU Tabs (Developer)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqOer2Ukzrt0E79TBZqkftlOjljtOvZmLECtGpJyW4ZVkUQ0O0ZCrszzBB6Ni5XtgvjutxHHcwfJlDWVy6NaT+PHchAZKUPwPTXbk5P8Lf0PU7Yoe8DSD6Sx3HYfPyjxUiuUxYP0mcr858zEpVEQmuUYr7FRhjM30npc2xcQbM+f5xtPrkEiKwqwN/gZzgAbk+IMzZn3dDykcI1Yw7IN8XbclU4GnoG8lRhtzD2FVBeP9MvhUmJAR22et9WafS9socKbiNXsrohD0CgnCPRwCdf7QthtxiANwLW9ImYuhbjuVIOzB+COMAfhl1xq9TZw2oAyxolm85My3QaQE/VldqQIDAQAB",
-  "description": "Most-recently-used Ctrl+Tab switcher with visual overlay for Brave and Chrome on macOS.",
+  "description": "Most-recently-used Ctrl+Tab switcher with visual overlay for MacOS browsers.",
   "background": {
     "service_worker": "src/background.js",
     "type": "module"
