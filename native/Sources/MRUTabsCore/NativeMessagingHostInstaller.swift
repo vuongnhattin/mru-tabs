@@ -48,11 +48,20 @@ public enum NativeMessagingHostInstaller {
         "chrome-extension://\(extensionId)/"
     }
 
+    public static func bundledExtraExtensionIds(bundle: Bundle = .main) -> [String] {
+        guard let extId = bundle.object(forInfoDictionaryKey: "MRUTabsExtensionId") as? String else {
+            return []
+        }
+        let trimmed = extId.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? [] : [trimmed]
+    }
+
     /// Writes `com.mrutabs.relay.json` to each installed browser's `NativeMessagingHosts`
     /// directory when `mrutabs-relay` exists next to the running executable inside `MRUTabs.app`.
     @discardableResult
     public static func installIfBundled(
         executableURL: URL? = Bundle.main.executableURL,
+        extraExtensionIds: [String] = bundledExtraExtensionIds(),
         homeDirectoryURL: URL = FileManager.default.homeDirectoryForCurrentUser,
         fileManager: FileManager = .default
     ) throws -> [URL] {
@@ -63,6 +72,7 @@ public enum NativeMessagingHostInstaller {
         }
         return try install(
             relayPath: relayURL.path,
+            extraExtensionIds: extraExtensionIds,
             homeDirectoryURL: homeDirectoryURL,
             fileManager: fileManager
         )

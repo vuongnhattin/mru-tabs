@@ -100,6 +100,16 @@ cp "$NATIVE_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $DISPLAY_NAME" "$APP_BUNDLE/Contents/Info.plist"
 
+EXT_ID=""
+if [[ -f "$ROOT_DIR/extension/.extension-id" ]]; then
+  EXT_ID="$(tr -d '[:space:]' < "$ROOT_DIR/extension/.extension-id")"
+elif [[ -f "$ROOT_DIR/extension/manifest.json" ]]; then
+  EXT_ID="$(python3 -c 'import json, base64, hashlib, sys; k=json.load(open(sys.argv[1])).get("key",""); print(hashlib.sha256(base64.b64decode(k)).hexdigest()[:32].translate(str.maketrans("0123456789abcdef","abcdefghijklmnop")) if k else "")' "$ROOT_DIR/extension/manifest.json" 2>/dev/null || true)"
+fi
+if [[ -n "$EXT_ID" ]]; then
+  /usr/libexec/PlistBuddy -c "Add :MRUTabsExtensionId string $EXT_ID" "$APP_BUNDLE/Contents/Info.plist"
+fi
+
 chmod 755 "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE" "$APP_BUNDLE/Contents/MacOS/mrutabs-relay"
 
 echo "==> Code signing with identity: $SIGN_IDENTITY"

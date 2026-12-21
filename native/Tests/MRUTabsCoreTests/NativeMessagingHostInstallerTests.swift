@@ -88,4 +88,36 @@ final class NativeMessagingHostInstallerTests: XCTestCase {
         )
         XCTAssertTrue(written.isEmpty)
     }
+
+    func testInstallIfBundledIncludesExtraExtensionIds() throws {
+        let binDir = tempHome.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+
+        let fakeExecutable = binDir.appendingPathComponent("MRUTabsDeveloper")
+        let fakeRelay = binDir.appendingPathComponent("mrutabs-relay")
+        FileManager.default.createFile(
+            atPath: fakeExecutable.path,
+            contents: Data(),
+            attributes: [.posixPermissions: 0o755]
+        )
+        FileManager.default.createFile(
+            atPath: fakeRelay.path,
+            contents: Data(),
+            attributes: [.posixPermissions: 0o755]
+        )
+
+        let written = try NativeMessagingHostInstaller.installIfBundled(
+            executableURL: fakeExecutable,
+            extraExtensionIds: ["idgdlhaejiohbphgnfdhmggacakogdgp"],
+            homeDirectoryURL: tempHome
+        )
+
+        XCTAssertEqual(written.count, 1)
+        let data = try Data(contentsOf: written[0])
+        let manifest = try JSONDecoder().decode(NativeMessagingHostManifest.self, from: data)
+        XCTAssertEqual(manifest.allowedOrigins, [
+            "chrome-extension://kbphindbgliclgmhkiebmdlfnofhkjdj/",
+            "chrome-extension://idgdlhaejiohbphgnfdhmggacakogdgp/",
+        ])
+    }
 }
