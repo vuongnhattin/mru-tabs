@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MRU Tabs (Developer)",
   "version": "0.1.0",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl6sm3TMfu4JQCkChNEhRxPy4TcAK/zbB/Es+KtZg+jv6rqvfZEXfv+/KJVoiGGLudR0ja5gAQgdjtN4NRFhbZxUJdNPYP1SFtENgGlqLGQTNYi1XUbkXF3sFppTl7Z2kxyKkJ/KGXsvSaAg23CxD2KIpfbmzhoYGxhS0QfIs2jiEeP6vcZMEAJtAxy8R7/RtYqrK8p8s0yiMQfpX/Tmbl3XkwDeZftAPAc6FRJ8qm3etBl8h0cQDr2cDxMtR/Eswu0khWDX8GriyA029QbDPaveQ9XCoUSTJZleNRsx0IN/yi/tIdIXPNcNrrZlQcobxn9bGVUY4VQdnDZs9Ce9hNQIDAQAB",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqOer2Ukzrt0E79TBZqkftlOjljtOvZmLECtGpJyW4ZVkUQ0O0ZCrszzBB6Ni5XtgvjutxHHcwfJlDWVy6NaT+PHchAZKUPwPTXbk5P8Lf0PU7Yoe8DSD6Sx3HYfPyjxUiuUxYP0mcr858zEpVEQmuUYr7FRhjM30npc2xcQbM+f5xtPrkEiKwqwN/gZzgAbk+IMzZn3dDykcI1Yw7IN8XbclU4GnoG8lRhtzD2FVBeP9MvhUmJAR22et9WafS9socKbiNXsrohD0CgnCPRwCdf7QthtxiANwLW9ImYuhbjuVIOzB+COMAfhl1xq9TZw2oAyxolm85My3QaQE/VldqQIDAQAB",
   "description": "Most-recently-used Ctrl+Tab switcher with visual overlay for Brave and Chrome on macOS.",
   "background": {
     "service_worker": "src/background.js",
