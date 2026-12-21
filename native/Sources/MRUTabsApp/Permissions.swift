@@ -282,6 +282,7 @@ private final class SettingsViewModel: ObservableObject {
 private struct SettingsView: View {
     @ObservedObject var viewModel: SettingsViewModel
     @State private var showingSupportedBrowsers = false
+    @State private var isSupportedBrowsersHovered = false
 
     private var permissionHint: String? {
         if viewModel.usesPerAppOverride {
@@ -382,6 +383,33 @@ private struct SettingsView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+
+                    Divider()
+
+                    Button {
+                        showingSupportedBrowsers = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "globe")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                            Text("Supported Browsers…")
+                                .font(.body)
+                                .fixedSize()
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(isSupportedBrowsersHovered ? Color.primary.opacity(0.04) : Color.clear)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in
+                        isSupportedBrowsersHovered = hovering
+                    }
                 }
                 .background(Color(nsColor: .controlBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -391,20 +419,11 @@ private struct SettingsView: View {
                 )
             }
 
-            HStack(alignment: .center, spacing: 12) {
-                if let permissionHint {
-                    Text(permissionHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer()
-
-                Button("Supported Browsers…") {
-                    showingSupportedBrowsers = true
-                }
-                .fixedSize()
+            if let permissionHint {
+                Text(permissionHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(20)
