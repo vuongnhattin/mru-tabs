@@ -98,13 +98,7 @@ Accessibility is the only macOS permission requested, used solely to intercept `
 
 ```sh
 ./scripts/gen-key.sh
-./build.sh --install        # install MRUTabs.app (or ./scripts/install.sh)
-```
-
-Or install the separate **Developer** variant (`MRUTabs (Developer).app`, bundle ID `com.mrutabs.app.dev`, separate socket `MRUTabs-Dev`, and native host `com.mrutabs.relay.dev`) so it coexists with the official app without overwriting its settings or permissions:
-
-```sh
-./build.sh --dev --install  # install MRUTabs (Developer).app
+./build.sh --dev --install        # install MRUTabs.app (or ./scripts/install.sh)
 ```
 
 > **Note:** The unpacked extension in `extension/` automatically connects to `com.mrutabs.relay.dev` (while the Chrome Web Store extension connects to `com.mrutabs.relay`). Avoid running both `MRUTabs.app` and `MRUTabs (Developer).app` simultaneously on the same browser, as both will intercept `Ctrl+Tab`.
