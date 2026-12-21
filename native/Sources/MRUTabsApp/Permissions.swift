@@ -136,8 +136,8 @@ private enum BrowserCatalog {
             let bundleId = entry.bundleId
             let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId)
             let isInstalled = appURL != nil
-            let icon = appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
-                ?? fallbackIcon(forBundleId: bundleId)
+            let icon = bundledIcon(forBundleId: bundleId)
+                ?? appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
             let pid = runningByBundleId[bundleId]
 
             let state: BrowserPermissionState
@@ -170,7 +170,7 @@ private enum BrowserCatalog {
         }
     }
 
-    private static func fallbackIcon(forBundleId bundleId: String) -> NSImage? {
+    private static func bundledIcon(forBundleId bundleId: String) -> NSImage? {
         guard let url = Bundle.main.url(
             forResource: bundleId,
             withExtension: "png",
