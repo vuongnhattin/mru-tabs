@@ -94,6 +94,9 @@ cp "$BIN_DIR/MRUTabs" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE"
 cp "$BIN_DIR/mrutabs-relay" "$APP_BUNDLE/Contents/MacOS/mrutabs-relay"
 cp "$NATIVE_DIR/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "$NATIVE_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+if [[ -d "$NATIVE_DIR/Resources/BrowserIcons" ]]; then
+  cp -R "$NATIVE_DIR/Resources/BrowserIcons" "$APP_BUNDLE/Contents/Resources/BrowserIcons"
+fi
 
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $EXECUTABLE" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP_BUNDLE/Contents/Info.plist"

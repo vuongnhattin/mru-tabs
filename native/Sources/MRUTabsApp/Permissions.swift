@@ -137,6 +137,7 @@ private enum BrowserCatalog {
             let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId)
             let isInstalled = appURL != nil
             let icon = appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
+                ?? fallbackIcon(forBundleId: bundleId)
             let pid = runningByBundleId[bundleId]
 
             let state: BrowserPermissionState
@@ -167,6 +168,17 @@ private enum BrowserCatalog {
             }
             return false
         }
+    }
+
+    private static func fallbackIcon(forBundleId bundleId: String) -> NSImage? {
+        guard let url = Bundle.main.url(
+            forResource: bundleId,
+            withExtension: "png",
+            subdirectory: "BrowserIcons"
+        ) else {
+            return nil
+        }
+        return NSImage(contentsOf: url)
     }
 }
 
@@ -452,14 +464,9 @@ private struct SupportedBrowserRow: View {
         HStack(spacing: 10) {
             BrowserIconView(browser: browser)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(browser.displayName)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(browser.isInstalled ? .primary : .secondary)
-                Text(browser.bundleId)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
+            Text(browser.displayName)
+                .font(.body.weight(.medium))
+                .foregroundStyle(browser.isInstalled ? .primary : .secondary)
 
             Spacer()
 
@@ -498,6 +505,7 @@ private struct BrowserIconView: View {
                 Image(nsImage: icon)
                     .resizable()
                     .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
             } else {
                 Image(systemName: "globe")
                     .resizable()
