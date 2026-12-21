@@ -56,7 +56,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
+        NSApp.setActivationPolicy(.accessory)
         hotKeySuppressor.recoverOnLaunch()
         installNativeMessagingHostsIfNeeded()
 
@@ -80,6 +80,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         setupFrontmostTracking()
         setupIPC()
         setupEventTap()
+
+        if !settings.hasCompletedFirstLaunch {
+            settings.hasCompletedFirstLaunch = true
+            openSettingsWindow()
+        }
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -87,8 +92,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openSettingsWindow()
-        return true
+        if flag {
+            openSettingsWindow()
+            return true
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.statusItem?.button?.performClick(nil)
+        }
+        return false
     }
 
     public func applicationWillTerminate(_ notification: Notification) {

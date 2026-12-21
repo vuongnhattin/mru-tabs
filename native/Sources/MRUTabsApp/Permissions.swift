@@ -607,6 +607,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     public func show(focusCustomDelay: Bool = false) {
+        NSApp.setActivationPolicy(.regular)
         if let window {
             viewModel?.refreshStatus()
             if focusCustomDelay {
@@ -648,6 +649,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     public func windowWillClose(_ notification: Notification) {
         stopRefreshTimer()
+        NSApp.setActivationPolicy(.accessory)
     }
 
     private func startRefreshTimer() {

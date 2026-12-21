@@ -26,6 +26,7 @@ public final class AppSettings {
     private enum Keys {
         static let overlayDelayMs = "overlayDelayMs"
         static let targetBundleIds = "targetBundleIds"
+        static let hasCompletedFirstLaunch = "hasCompletedFirstLaunch"
     }
 
     private let defaults: UserDefaults
@@ -59,6 +60,15 @@ public final class AppSettings {
         }
         set {
             defaults.set(Array(newValue), forKey: Keys.targetBundleIds)
+        }
+    }
+
+    public var hasCompletedFirstLaunch: Bool {
+        get {
+            defaults.bool(forKey: Keys.hasCompletedFirstLaunch)
+        }
+        set {
+            defaults.set(newValue, forKey: Keys.hasCompletedFirstLaunch)
         }
     }
 
