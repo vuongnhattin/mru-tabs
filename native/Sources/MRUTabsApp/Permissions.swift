@@ -172,10 +172,8 @@ private enum BrowserCatalog {
 
 private final class SettingsViewModel: ObservableObject {
     static let customDelayTag = -1
-    private static let knownGrantedKey = "knownGrantedBrowserBundleIds"
 
     @Published var browsers: [SupportedBrowserStatus] = []
-    @Published var knownGrantedBundleIds: Set<String> = []
     @Published var overlayDelayMs: Int
     @Published var isCustomDelay: Bool
     @Published var customDelayText: String
@@ -191,12 +189,6 @@ private final class SettingsViewModel: ObservableObject {
         isCustomDelay ? Self.customDelayTag : overlayDelayMs
     }
 
-    var enabledBrowsers: [SupportedBrowserStatus] {
-        browsers.filter {
-            $0.isInstalled && ($0.permissionState == .granted || knownGrantedBundleIds.contains($0.bundleId))
-        }
-    }
-
     init(
         settings: AppSettings,
         usesPerAppOverride: Bool = Permissions.usesPerAppProtectionOverride,
@@ -207,7 +199,6 @@ private final class SettingsViewModel: ObservableObject {
         self.usesPerAppOverride = usesPerAppOverride
         self.onOverlayDelayChanged = onOverlayDelayChanged
         self.onRecheckTap = onRecheckTap
-        self.knownGrantedBundleIds = Set(UserDefaults.standard.stringArray(forKey: Self.knownGrantedKey) ?? [])
         let initialDelay = settings.overlayDelayMs
         self.overlayDelayMs = initialDelay
         self.isCustomDelay = !AppSettings.overlayDelayOptionsMs.contains(initialDelay)
@@ -217,20 +208,7 @@ private final class SettingsViewModel: ObservableObject {
     }
 
     func refreshStatus() {
-        let statuses = BrowserCatalog.collectStatuses()
-        var updatedKnown = knownGrantedBundleIds
-        for status in statuses {
-            if status.permissionState == .granted {
-                updatedKnown.insert(status.bundleId)
-            } else if status.permissionState == .notGranted || !status.isInstalled {
-                updatedKnown.remove(status.bundleId)
-            }
-        }
-        if updatedKnown != knownGrantedBundleIds {
-            knownGrantedBundleIds = updatedKnown
-            UserDefaults.standard.set(Array(updatedKnown).sorted(), forKey: Self.knownGrantedKey)
-        }
-        browsers = statuses
+        browsers = BrowserCatalog.collectStatuses()
 
         let latestDelay = settings.overlayDelayMs
         if latestDelay != overlayDelayMs {
@@ -302,52 +280,6 @@ private struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Enabled Browsers")
-                        .font(.headline)
-                    Spacer()
-                    Button("Add Browser…") {
-                        showingSupportedBrowsers = true
-                    }
-                    .controlSize(.small)
-                }
-
-                VStack(spacing: 0) {
-                    if viewModel.enabledBrowsers.isEmpty {
-                        Text("No browsers enabled yet. Click “Add Browser…” to grant permission.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 12)
-                    } else {
-                        ForEach(Array(viewModel.enabledBrowsers.enumerated()), id: \.element.id) { index, browser in
-                            EnabledBrowserRow(browser: browser)
-                            if index < viewModel.enabledBrowsers.count - 1 {
-                                Divider()
-                            }
-                        }
-                    }
-                }
-                .background(Color(nsColor: .controlBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                )
-
-                if let permissionHint {
-                    Text(permissionHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .sheet(isPresented: $showingSupportedBrowsers) {
-                SupportedBrowsersSheet(viewModel: viewModel)
-            }
-
             VStack(alignment: .leading, spacing: 8) {
                 Text("General")
                     .font(.headline)
@@ -446,37 +378,27 @@ private struct SettingsView: View {
                         .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                 )
             }
+
+            HStack(alignment: .center, spacing: 12) {
+                if let permissionHint {
+                    Text(permissionHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer()
+
+                Button("Supported Browsers…") {
+                    showingSupportedBrowsers = true
+                }
+            }
         }
         .padding(20)
         .frame(width: 460)
-    }
-}
-
-private struct EnabledBrowserRow: View {
-    let browser: SupportedBrowserStatus
-
-    var body: some View {
-        HStack(spacing: 10) {
-            BrowserIconView(browser: browser)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(browser.displayName)
-                    .font(.body.weight(.medium))
-                Text(browser.bundleId)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-
-            Spacer()
-
-            if browser.permissionState == .notRunning {
-                Label("Not Running", systemImage: "pause.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+        .sheet(isPresented: $showingSupportedBrowsers) {
+            SupportedBrowsersSheet(viewModel: viewModel)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 }
 
