@@ -87,7 +87,10 @@ Accessibility is the only macOS permission requested, used solely to intercept `
 ### What you need
 
 - macOS 13+
-- Swift 5.9+ (Xcode / Command Line Tools)
+- Swift 5.9+ via **Xcode** (Command Line Tools alone do not include `SwiftUIMacros`). If `xcode-select -p` points to Command Line Tools, switch it to Xcode:
+  ```sh
+  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  ```
 - Node.js 18+ (for extension unit tests)
 - Brave Browser (Release, Beta, or Nightly) or Google Chrome (Release, Beta, Dev, or Canary)
 
