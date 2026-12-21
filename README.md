@@ -30,7 +30,7 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 ### Tab switching
 
 - **True MRU ordering.** Tap `Ctrl+Tab` to jump straight to the previous tab without flashing the overlay.
-- **Hold to browse.** Hold `Ctrl` (>150 ms) to open the MRU list with favicons, titles, and domains.
+- **Hold to browse.** Hold `Ctrl` (>100 ms) to open the MRU list with favicons, titles, and domains.
 - **Reverse and cancel.** Tap `Shift`, `↑`, or `Ctrl+Shift+Tab` to step backward; press `Esc` or any other key to cancel without changing tabs; click any row to switch immediately.
 
 ### Focus and browser integration

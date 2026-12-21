@@ -48,7 +48,7 @@ public struct SwitcherSession: Sendable {
     private var nextSessionId: Int = 0
     private var swallowedTabDown: Bool = false
 
-    public init(overlayDelay: TimeInterval = 0.150) {
+    public init(overlayDelay: TimeInterval = 0.100) {
         self.overlayDelay = overlayDelay
     }
 

@@ -38,7 +38,7 @@ public final class AppSettings {
     public var overlayDelayMs: Int {
         get {
             if defaults.object(forKey: Keys.overlayDelayMs) == nil {
-                return 150
+                return 100
             }
             return max(0, defaults.integer(forKey: Keys.overlayDelayMs))
         }
