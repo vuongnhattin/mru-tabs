@@ -95,6 +95,7 @@ public struct OverlayView: View {
                     }
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
+                    .fixedSize()
 
                     Button(action: onDismissNotice) {
                         Image(systemName: "xmark")

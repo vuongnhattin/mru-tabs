@@ -392,6 +392,7 @@ private struct SettingsView: View {
                 Button("Supported Browsers…") {
                     showingSupportedBrowsers = true
                 }
+                .fixedSize()
             }
         }
         .padding(20)
@@ -416,6 +417,7 @@ private struct SupportedBrowsersSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .fixedSize()
             }
 
             Text("Grant permission to enable MRU Tabs in a browser.")
