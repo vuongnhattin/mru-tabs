@@ -389,7 +389,7 @@ private struct SettingsView: View {
 
                 Spacer()
 
-                Button("Supported Browsers") {
+                Button("Supported Browsers…") {
                     showingSupportedBrowsers = true
                 }
                 .fixedSize()
