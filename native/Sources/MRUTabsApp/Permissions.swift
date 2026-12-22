@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Darwin
 import MRUTabsCore
 import MRUTabsShared
 import os
@@ -19,11 +20,24 @@ public enum Permissions {
         string: "https://chromewebstore.google.com/detail/\(NativeMessagingHostInstaller.chromeWebStoreExtensionId)"
     )!
 
+    /// Resolves `kAXTrustedCheckOptionTargetBundleIdentifier` dynamically from
+    /// ApplicationServices at runtime so release builds compile on older macOS SDKs
+    /// (such as GitHub Actions `macos-15` runners) while still using Apple's exported
+    /// macOS 27.3+ constant on target machines.
+    private static let targetBundleIdentifierKey: String? = {
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "kAXTrustedCheckOptionTargetBundleIdentifier") else {
+            return nil
+        }
+        return sym.assumingMemoryBound(to: CFString.self).pointee as String
+    }()
+
     /// Checks whether MRU Tabs currently has macOS 27.3 per-app control permission
     /// for the specified browser bundle identifier (works whether or not the browser is running).
     public static func hasAccess(toBundleId bundleId: String) -> Bool {
+        guard let targetKey = targetBundleIdentifierKey else {
+            return false
+        }
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        let targetKey = kAXTrustedCheckOptionTargetBundleIdentifier as String
         let options: [String: Any] = [
             promptKey: false,
             targetKey: bundleId
@@ -34,8 +48,10 @@ public enum Permissions {
     /// Triggers the macOS 27.3 per-app permission prompt for the specified browser bundle identifier.
     @discardableResult
     public static func requestAccess(forBundleId bundleId: String) -> Bool {
+        guard let targetKey = targetBundleIdentifierKey else {
+            return false
+        }
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        let targetKey = kAXTrustedCheckOptionTargetBundleIdentifier as String
         let options: [String: Any] = [
             promptKey: true,
             targetKey: bundleId

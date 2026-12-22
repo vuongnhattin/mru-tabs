@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "MRUTabs",
     platforms: [
-        .macOS("27.3")
+        .macOS("15.0")
     ],
     products: [
         .executable(name: "MRUTabs", targets: ["MRUTabsApp"]),
