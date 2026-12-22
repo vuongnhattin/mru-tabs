@@ -11,10 +11,9 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#everything-it-does">Features</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#private-by-default">Privacy</a> ·
-  <a href="#documentation">Docs</a>
+  <a href="#features">Features</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#build-it-yourself">Build it yourself</a>
 </p>
 
 <p align="center">
@@ -23,21 +22,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
 </p>
 
-A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activating visual overlay for Brave Browser and Google Chrome. No background cloud services, no telemetry, and fail-open by design.
+## Features
 
-## Everything it does
-
-### Tab switching
-
-- **True MRU ordering.** Tap `Ctrl+Tab` to jump straight to the previous tab without flashing the overlay.
-- **Hold to browse.** Hold `Ctrl` (>100 ms) to open the MRU list with favicons, titles, and domains.
-- **Reverse and cancel.** Tap `Shift`, `↑`, or `Ctrl+Shift+Tab` to step backward; press `Esc` or any other key to cancel without changing tabs; click any row to switch immediately.
-
-### Focus and browser integration
-
-- **Zero-focus-stealing overlay.** Uses a non-activating `NSPanel` so the browser keeps keyboard focus and text cursor state intact, including in fullscreen Spaces and `brave://` / `chrome://` pages.
-- **Multi-window, multi-profile, and multi-browser.** Each browser profile connects via its own `mrutabs-relay` instance; `MRUTabs.app` routes to whichever browser and profile currently has focus.
-- **Fail-open design.** If Brave or Chrome is not frontmost, the extension is disconnected, or per-app browser control permission is not granted, `Ctrl+Tab` passes through untouched.
+- **Fast tap & hold to browse:** Tap `Ctrl+Tab` to jump to the previous tab without flashing the overlay; hold `Ctrl` (>100 ms) to browse the MRU list with favicons, titles, and domains.
+- **Full navigation:** `Shift`, `↑`, or `Ctrl+Shift+Tab` to step backward; `Esc` (or any other key) to cancel; click any row to switch.
+- **Zero-focus-stealing overlay:** Non-activating `NSPanel` keeps browser focus and cursor state intact, including in fullscreen Spaces and `brave://` / `chrome://` pages.
+- **Multi-window, multi-profile, multi-browser:** Routes automatically to whichever Brave or Chrome profile is currently focused.
+- **Fail-open:** Passes `Ctrl+Tab` through untouched when the browser isn't frontmost, disconnected, or missing permission.
 
 ## Install
 
@@ -47,83 +38,34 @@ xattr -cr /Applications/MRUTabs.app
 open /Applications/MRUTabs.app
 ```
 
-> **Note:** `xattr -cr` clears the macOS Gatekeeper quarantine attribute so macOS won't block the app on first launch (the release binary is not notarized with an Apple Developer ID).
+Then follow the Setup window. (`xattr -cr` clears the Gatekeeper quarantine flag since the release binary is not notarized.)
 
-Then follow the Setup window:
-
-1. **Choose Browsers:** Select Brave and/or Chrome.
-2. **Allow Browser Control:** Allow your selected browsers (**Always**).
-3. **Install Extension:** Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj).
-
-## Uninstall
-
-If installed via Homebrew:
+To uninstall:
 
 ```sh
 brew uninstall --cask mru-tabs
 ```
 
-## Private by default
+## Privacy
 
-MRU Tabs runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix domain socket—there are no network requests, accounts, or analytics.
+Runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix socket—no network requests, accounts, or telemetry.
 
 ## Build it yourself
 
-### What you need
+Requires **macOS 27.3+**, **Xcode** (Swift 5.9+; if `xcode-select -p` points to Command Line Tools, run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`), **Node.js 18+** (for extension tests), and **Brave** or **Chrome**.
 
-- macOS 27.3+
-- Swift 5.9+ via **Xcode** (Command Line Tools alone do not include `SwiftUIMacros`). If `xcode-select -p` points to Command Line Tools, switch it to Xcode:
-  ```sh
-  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-  ```
-- Node.js 18+ (for extension unit tests)
-- Brave Browser (Release, Beta, or Nightly) or Google Chrome (Release, Beta, Dev, or Canary)
-
-### Build and install from source
+Build, install `~/Applications/MRUTabs (Developer).app`, register its native messaging host, and launch:
 
 ```sh
-./scripts/gen-key.sh
 ./build.sh --dev --install
 ```
 
-Then in the Setup window:
+Then follow the Setup window.
 
-1. Select Brave and/or Chrome and allow control (**Always**).
-2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** `extension/`.
-
-### Code signing note
-
-macOS TCC binds Accessibility permission to the app's code signature. Ad-hoc builds (`SIGN_IDENTITY="-"`, the default) lose Accessibility permission after a rebuild. To keep permission across rebuilds, sign with a local development certificate:
+Run all unit tests (Swift & extension):
 
 ```sh
-SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./scripts/install.sh
-```
-
-If rebuilding with ad-hoc signing, reset TCC and re-enable:
-
-```sh
-tccutil reset Accessibility com.mrutabs.app
-```
-
-### Build and test
-
-Build the signed `.app` bundle only:
-
-```sh
-./build.sh           
-./build.sh --dev
-```
-
-Run Swift unit tests (`MRUTabsSharedTests` & `MRUTabsCoreTests`):
-
-```sh
-swift test --package-path native
-```
-
-Run extension unit tests:
-
-```sh
-node --test extension/test/*.test.js
+./build.sh --test
 ```
 
 ## License
