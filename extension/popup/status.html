@@ -63,44 +63,32 @@
       background: color-mix(in srgb, var(--accent) 18%, transparent);
       color: var(--accent);
     }
-    /* Toggle switch */
-    .switch {
-      position: relative;
-      display: inline-block;
-      width: 34px;
-      height: 20px;
-      flex-shrink: 0;
-    }
-    .switch input {
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }
-    .slider {
-      position: absolute;
-      inset: 0;
-      cursor: pointer;
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: color-mix(in srgb, currentColor 22%, transparent);
-      transition: background 0.18s ease;
+      font-size: 11px;
+      font-weight: 500;
+      flex-shrink: 0;
+      background: var(--surface);
+      color: var(--muted);
     }
-    .slider::before {
+    .status-pill::before {
       content: "";
-      position: absolute;
-      width: 16px;
-      height: 16px;
-      left: 2px;
-      top: 2px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
-      background: #ffffff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-      transition: transform 0.18s ease;
+      background: currentColor;
     }
-    .switch input:checked + .slider {
-      background: #16a34a;
+    .status-pill.is-connected {
+      color: #16a34a;
+      background: #16a34a18;
     }
-    .switch input:checked + .slider::before {
-      transform: translateX(14px);
+    .status-pill.is-error {
+      color: #dc2626;
+      background: #dc262618;
     }
 
     .card {
@@ -140,10 +128,7 @@
         <span id="dev-tag" class="dev-tag" hidden>DEV</span>
       </div>
     </div>
-    <label class="switch" title="Enable or disable MRU Tabs">
-      <input id="toggle-enabled" type="checkbox" checked>
-      <span class="slider"></span>
-    </label>
+    <span id="status-pill" class="status-pill">Connecting…</span>
   </div>
 
   <div id="status-card" class="card" hidden>

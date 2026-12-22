@@ -27,7 +27,6 @@ export class NativeClient {
     this.port = null;
     this.backoffMs = INITIAL_BACKOFF_MS;
     this.reconnectTimer = null;
-    this.enabled = true;
     this.state = "disconnected";
     this.lastError = "";
     this.receivedFirstMessage = false;
@@ -53,10 +52,6 @@ export class NativeClient {
       if (state === "connected") {
         await chrome.action.setBadgeText({ text: "" });
         await chrome.action.setTitle({ title: "MRU Tabs" });
-      } else if (state === "disabled") {
-        await chrome.action.setBadgeText({ text: "OFF" });
-        await chrome.action.setBadgeBackgroundColor({ color: "#6B7280" });
-        await chrome.action.setTitle({ title: "MRU Tabs (Off)" });
       } else {
         await chrome.action.setBadgeText({ text: "!" });
         await chrome.action.setBadgeBackgroundColor({ color: "#D93025" });
@@ -76,45 +71,13 @@ export class NativeClient {
 
   getStatus() {
     return {
-      enabled: this.enabled,
       state: this.state,
       lastError: this.lastError,
     };
   }
 
-  async setEnabled(enabled) {
-    this.enabled = Boolean(enabled);
-    if (!this.enabled) {
-      await this.disconnect();
-      return;
-    }
-
-    this.backoffMs = INITIAL_BACKOFF_MS;
-    if (!this.port) {
-      await this.connect();
-    }
-  }
-
-  async disconnect() {
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    const existingPort = this.port;
-    this.port = null;
-    this.receivedFirstMessage = false;
-    if (existingPort) {
-      try {
-        existingPort.disconnect();
-      } catch {
-        // Ignore
-      }
-    }
-    await this.#setState("disabled", "");
-  }
-
   async connect() {
-    if (!this.enabled || this.port) return;
+    if (this.port) return;
 
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
@@ -138,7 +101,7 @@ export class NativeClient {
     this.port = port;
 
     port.onMessage.addListener((message) => {
-      if (!this.enabled || this.port !== port) return;
+      if (this.port !== port) return;
       if (!this.receivedFirstMessage) {
         this.receivedFirstMessage = true;
         this.backoffMs = INITIAL_BACKOFF_MS;
@@ -181,11 +144,6 @@ export class NativeClient {
       console.warn("[MRU Tabs] Native port disconnected:", errMsg || "(no error)");
       this.port = null;
 
-      if (!this.enabled) {
-        void this.#setState("disabled", "");
-        return;
-      }
-
       let nextState = "disconnected";
       let displayErr = errMsg;
       if (
@@ -210,7 +168,7 @@ export class NativeClient {
   async #sendHello(port) {
     try {
       const hello = await this.getHelloPayload();
-      if (this.enabled && this.port === port) {
+      if (this.port === port) {
         port.postMessage(hello);
         // Optimistically mark connected once hello posts without error;
         // onDisconnect or app_not_running will override if the host is unavailable.
@@ -223,7 +181,6 @@ export class NativeClient {
   }
 
   async reconnectNow() {
-    if (!this.enabled) return;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -241,7 +198,7 @@ export class NativeClient {
   }
 
   send(message) {
-    if (!this.enabled || !this.port) return false;
+    if (!this.port) return false;
     try {
       this.port.postMessage(message);
       return true;
@@ -252,7 +209,7 @@ export class NativeClient {
   }
 
   #scheduleReconnect() {
-    if (!this.enabled || this.reconnectTimer !== null) return;
+    if (this.reconnectTimer !== null) return;
     const delay = this.backoffMs;
     this.backoffMs = Math.min(this.backoffMs * 2, MAX_BACKOFF_MS);
     this.reconnectTimer = setTimeout(() => {

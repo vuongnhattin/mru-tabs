@@ -1,7 +1,7 @@
 const cardEl = document.getElementById("status-card");
 const messageEl = document.getElementById("status-message");
 const githubLinkEl = document.getElementById("github-link");
-const toggleEl = document.getElementById("toggle-enabled");
+const pillEl = document.getElementById("status-pill");
 const devTagEl = document.getElementById("dev-tag");
 
 const DEFAULT_MESSAGES = {
@@ -12,7 +12,14 @@ const DEFAULT_MESSAGES = {
   disconnected: "Disconnected from MRU Tabs.app.",
 };
 
-let currentEnabled = true;
+const PILL_LABELS = {
+  connected: "Connected",
+  connecting: "Connecting…",
+  app_not_running: "Not Running",
+  host_not_found: "Not Installed",
+  permission_required: "Permission",
+  disconnected: "Disconnected",
+};
 
 try {
   const manifest = chrome.runtime.getManifest();
@@ -26,14 +33,21 @@ try {
 function render(status) {
   if (!status) return;
 
-  if (typeof status.enabled === "boolean") {
-    currentEnabled = status.enabled;
-  }
-  toggleEl.checked = currentEnabled;
+  const state = status.state || "disconnected";
+  const isError =
+    state === "permission_required" ||
+    state === "host_not_found" ||
+    state === "disconnected";
 
-  const state = currentEnabled ? status.state || "disconnected" : "disabled";
+  pillEl.textContent = PILL_LABELS[state] || "Disconnected";
+  pillEl.className =
+    state === "connected"
+      ? "status-pill is-connected"
+      : isError
+        ? "status-pill is-error"
+        : "status-pill";
 
-  if (state === "connected" || state === "disabled") {
+  if (state === "connected") {
     cardEl.hidden = true;
     githubLinkEl.hidden = true;
     messageEl.textContent = "";
@@ -47,10 +61,7 @@ function render(status) {
       : status.lastError || DEFAULT_MESSAGES[state] || "";
 
   messageEl.textContent = msg;
-  cardEl.className =
-    state === "permission_required" || state === "host_not_found" || state === "disconnected"
-      ? "card is-error"
-      : "card";
+  cardEl.className = isError ? "card is-error" : "card";
   githubLinkEl.hidden = !showGithub;
   cardEl.hidden = false;
 }
@@ -66,20 +77,6 @@ async function refresh() {
     });
   }
 }
-
-toggleEl.addEventListener("change", async () => {
-  const nextEnabled = toggleEl.checked;
-  toggleEl.disabled = true;
-  try {
-    const response = await chrome.runtime.sendMessage({
-      type: "setEnabled",
-      enabled: nextEnabled,
-    });
-    render(response);
-  } finally {
-    toggleEl.disabled = false;
-  }
-});
 
 if (chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
