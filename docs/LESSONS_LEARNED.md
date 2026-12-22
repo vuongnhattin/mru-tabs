@@ -4,22 +4,20 @@ This document records the real issues encountered while building and running **M
 
 ---
 
-## 1. macOS 27 Per-App Permissions: `CGEvent.tapCreateForPid` vs `.cgSessionEventTap`
+## 1. macOS 27.3 Per-App Permissions: `kAXTrustedCheckOptionTargetBundleIdentifier` & `CGEvent.tapCreateForPid`
 
-- **Symptom:**
-  - `AXIsProcessTrusted` returns `true` and `CGEvent.tapCreate(tap: .cgSessionEventTap, options: .defaultTap, ...)` returns a valid port (`enabled=true`), yet `eventTapCallback` receives **0 keyboard events** in Brave.
-  - Brave's built-in `Ctrl+Tab` continues to handle the shortcut.
-- **Root Cause:**
-  - On macOS 27+, global **Accessibility** (*Privacy & Security → Accessibility / Trợ năng*) is restricted to designated assistive apps (screen readers, dictation tools) and no longer lets arbitrary apps be added.
-  - Instead, users grant per-app control under **Privacy & Security → Override System & App Protections** (*Ghi đè biện pháp bảo vệ hệ thống & ứng dụng*) → add `MRUTabs.app` and allow it to control **Brave**.
-  - With per-app Brave permission only, WindowServer does **not** deliver Brave's keyboard events to a global `.cgSessionEventTap`.
-- **Fix (in `EventTapController.swift` & `AppDelegate.swift`):**
-  - Attach the event tap directly to Brave's PID via **`CGEvent.tapCreateForPid(pid: bravePid, place: .headInsertEventTap, options: .defaultTap, ...)`**.
-  - Re-attach automatically in `updateFrontmost` whenever Brave launches or restarts with a new PID.
-  - Only fall back to `.cgSessionEventTap` if `tapCreateForPid` returns `nil`.
-  - **Bonus:** Other apps on the system are never tapped at all.
-- **Rule for future agents:** Do **not** revert `EventTapController` back to `.cgSessionEventTap` or `.cghidEventTap` ahead of `tapCreateForPid` — both global taps return valid ports (`enabled=true`) yet receive 0 Brave events under macOS 27 per-app control.
-- **Startup prompt hygiene:** Call `eventTap.start(forPid: bravePid)` *before* `Permissions.isAccessibilityTrusted(prompt: true)` so per-app Brave users on macOS 27+ are not nagged with an unnecessary global Accessibility prompt, and check `eventTap.isRunning` for menu bar status.
+- **Minimum OS:** MRU Tabs targets **macOS 27.3+** exclusively (`Package.swift` `.macOS("27.3")`, `Info.plist` `LSMinimumSystemVersion` `27.3`). All pre-27.3 global Accessibility and `.cgSessionEventTap` fallbacks have been removed.
+- **Root Cause & Mechanism on macOS 27.3:**
+  - Global **Accessibility** (*Privacy & Security → Accessibility*) is restricted to designated assistive apps (screen readers, dictation tools).
+  - Non-assistive apps use per-app control under **Privacy & Security → System & App Protection Override** (*Choose Apps* → **At Any Time** for Brave / Chrome).
+  - With per-app browser permission only, WindowServer does **not** deliver browser keyboard events to a global `.cgSessionEventTap` — events only reach a PID-targeted tap via **`CGEvent.tapCreateForPid(pid: browserPid, place: .headInsertEventTap, options: .defaultTap, ...)`**.
+  - macOS 27.3 SDK (`AXUIElement.h`) introduces **`kAXTrustedCheckOptionTargetBundleIdentifier`** (and `kAXTrustedCheckTargetAllApplications`):
+    - Calling `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionTargetBundleIdentifier: bundleId, kAXTrustedCheckOptionPrompt: false])` accurately checks per-app access **even when the target browser is not running**.
+    - Setting `kAXTrustedCheckOptionPrompt: true` triggers the native macOS 27.3 per-app prompt for that browser directly.
+- **Rules for future agents:**
+  - Do **not** revert `EventTapController` to `.cgSessionEventTap` or `.cghidEventTap` — both global taps return valid ports (`enabled=true`) yet receive 0 browser events under macOS 27.3 per-app control.
+  - Always check/request per-browser access with `kAXTrustedCheckOptionTargetBundleIdentifier` instead of bare `AXIsProcessTrusted()`.
+  - Keep a fallback button opening `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension` so users who previously denied the prompt or chose *Ask First* can switch to **At Any Time** under *System & App Protection Override*.
 
 ---
 

@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/macOS-13%2B-black" alt="macOS 13 and newer"></a>
+  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/macOS-27.3%2B-black" alt="macOS 27.3 and newer"></a>
   <a href="#build-it-yourself"><img src="https://img.shields.io/badge/Swift-5.9%2B-orange" alt="Swift 5.9 and newer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
 </p>
@@ -37,11 +37,11 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 
 - **Zero-focus-stealing overlay.** Uses a non-activating `NSPanel` so the browser keeps keyboard focus and text cursor state intact, including in fullscreen Spaces and `brave://` / `chrome://` pages.
 - **Multi-window, multi-profile, and multi-browser.** Each browser profile connects via its own `mrutabs-relay` instance; `MRUTabs.app` routes to whichever browser and profile currently has focus.
-- **Fail-open design.** If Brave or Chrome is not frontmost, the extension is disconnected, or Accessibility permission is not granted, `Ctrl+Tab` passes through untouched.
+- **Fail-open design.** If Brave or Chrome is not frontmost, the extension is disconnected, or per-app browser control permission is not granted, `Ctrl+Tab` passes through untouched.
 
 ## Architecture
 
-1. **`MRUTabs.app`** (`native/Sources/MRUTabsApp`) — Menu bar (`LSUIElement`) app owning Accessibility permission, `CGEventTap` on a dedicated `CFRunLoop` thread, pure `SwitcherSession` state machine, SwiftUI overlay, and Unix domain socket IPC server (`~/Library/Application Support/MRUTabs/ipc.sock`).
+1. **`MRUTabs.app`** (`native/Sources/MRUTabsApp`) — Menu bar (`LSUIElement`) app owning macOS 27.3 per-app browser permissions, per-PID `CGEventTap` on a dedicated `CFRunLoop` thread, pure `SwitcherSession` state machine, SwiftUI overlay, and Unix domain socket IPC server (`~/Library/Application Support/MRUTabs/ipc.sock`).
 2. **`mrutabs-relay`** (`native/Sources/MRUTabsRelay`) — Lightweight native messaging host bundled inside `MRUTabs.app/Contents/MacOS/mrutabs-relay`. Bridges Chrome Native Messaging framing (stdin/stdout) ↔ NDJSON (Unix socket) and auto-launches `MRUTabs.app` if needed.
 3. **Extension (MV3)** (`extension/`) — Tracks tab MRU order (persisted to `chrome.storage.session`), takes per-window snapshots on `begin`, activates tabs on `commit`, and streams 32px favicons via `/_favicon/`.
 
@@ -55,10 +55,10 @@ open /Applications/MRUTabs.app
 
 > **Note:** `xattr -cr` clears the macOS Gatekeeper quarantine attribute so macOS won't block the app on first launch (the release binary is not notarized with an Apple Developer ID).
 
-Then finish setup in your Mac and browser:
+Then follow the 2-step setup window on first launch:
 
-1. Grant **Accessibility** permission to **MRU Tabs** in *System Settings → Privacy & Security → Accessibility*.
-2. Install the companion extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj) (works in both Brave and Google Chrome).
+1. **Allow Browser Control:** Click **Allow** next to Brave Browser or Google Chrome (when prompted by macOS 27.3, choose **At Any Time**). You can also manage this anytime in *System Settings → Privacy & Security → System & App Protection Override*.
+2. **Install Browser Extension:** Click **Install Extension** to install the companion extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj) (works in both Brave and Google Chrome).
 3. *(Recommended for Brave)* In `brave://settings`, search *"recently used"* and enable **"Cycle through the most recently used tabs with Ctrl-Tab"** so fail-open fallback also uses MRU order.
 
 ## Uninstall
@@ -80,13 +80,13 @@ If built from source:
 
 MRU Tabs runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix domain socket—there are no network requests, accounts, or analytics.
 
-Accessibility is the only macOS permission requested, used solely to intercept `Ctrl+Tab` when Brave or Chrome is frontmost. If it is not granted, the app fails open and leaves `Ctrl+Tab` untouched.
+Per-app browser control (*System & App Protection Override* on macOS 27.3+) is the only macOS permission requested, scoped strictly to your chosen browser to intercept `Ctrl+Tab` when Brave or Chrome is frontmost. If it is not granted, the app fails open and leaves `Ctrl+Tab` untouched.
 
 ## Build it yourself
 
 ### What you need
 
-- macOS 13+
+- macOS 27.3+
 - Swift 5.9+ via **Xcode** (Command Line Tools alone do not include `SwiftUIMacros`). If `xcode-select -p` points to Command Line Tools, switch it to Xcode:
   ```sh
   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
@@ -103,9 +103,9 @@ Accessibility is the only macOS permission requested, used solely to intercept `
 
 > **Note:** The unpacked extension in `extension/` automatically connects to `com.mrutabs.relay.dev` (while the Chrome Web Store extension connects to `com.mrutabs.relay`). Avoid running both `MRUTabs.app` and `MRUTabs (Developer).app` simultaneously on the same browser, as both will intercept `Ctrl+Tab`.
 
-Then load the unpacked extension in your browser:
+Then complete the 2-step setup window:
 
-1. Grant **Accessibility** (or per-app control on macOS 27+) permission to **MRU Tabs** (or **MRU Tabs (Developer)**) in *System Settings → Privacy & Security*.
+1. Click **Allow** next to Brave Browser or Google Chrome to grant macOS 27.3 per-app control (*System & App Protection Override*, choose **At Any Time**).
 2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
 
 ### Code signing note
