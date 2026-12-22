@@ -49,11 +49,6 @@ public final class BrowserStatusStore: ObservableObject {
         onSelectionChanged()
     }
 
-    public func toggleBrowserSelected(_ bundleId: String) {
-        let currentlySelected = settings.selectedBrowserBundleIds.contains(bundleId)
-        setBrowserSelected(bundleId, selected: !currentlySelected)
-    }
-
     public func requestPermission(for bundleId: String) {
         requestedPermissionBundleIds.insert(bundleId)
         promptingBundleId = bundleId
@@ -128,18 +123,6 @@ public final class BrowserStatusStore: ObservableObject {
         !selectedBrowsers.isEmpty
     }
 
-    public var hasAnyReadyBrowser: Bool {
-        !readyBrowsers.isEmpty
-    }
-
-    public var hasAnyAllowedBrowser: Bool {
-        !allowedBrowsers.isEmpty
-    }
-
-    public var allSelectedBrowsersAllowed: Bool {
-        hasAnySelectedBrowser && needsPermissionBrowsers.isEmpty
-    }
-
     public var hasPendingPromptedBrowser: Bool {
         selectedBrowsers.contains { browser in
             !browser.isPermissionGranted
@@ -200,16 +183,6 @@ public final class BrowserStatusStore: ObservableObject {
             return Array(installedBrowsers.prefix(3))
         }
         return Array(browsers.prefix(2))
-    }
-
-    public var readyBrowserNamesList: String {
-        let names = readyBrowsers.map(\.displayName)
-        switch names.count {
-        case 0: return "your browser"
-        case 1: return names[0]
-        case 2: return "\(names[0]) or \(names[1])"
-        default: return "\(names[0]) and \(names.count - 1) other browsers"
-        }
     }
 }
 

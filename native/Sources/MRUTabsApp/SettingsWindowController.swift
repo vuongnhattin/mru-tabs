@@ -11,6 +11,7 @@ private final class SettingsViewModel: ObservableObject {
     @Published var isCustomDelay: Bool
     @Published var customDelayText: String
     @Published var focusCustomDelayRequestId: UUID?
+    @Published var showingBrowsersSheet: Bool = false
     @Published var launchAtLogin: Bool
     @Published var automaticallyChecksForUpdates: Bool
 
@@ -89,6 +90,11 @@ private final class SettingsViewModel: ObservableObject {
         onOverlayDelayChanged(clamped)
     }
 
+    func openBrowsersSheet() {
+        store.refresh()
+        showingBrowsersSheet = true
+    }
+
     func updateLaunchAtLogin(_ enabled: Bool) {
         settings.launchAtLogin = enabled
         launchAtLogin = settings.launchAtLogin
@@ -105,7 +111,6 @@ private struct SettingsView: View {
     @ObservedObject var store: BrowserStatusStore
     @ObservedObject var updateChecker: UpdateChecker
     let onShowUpdate: (AppRelease) -> Void
-    @State private var showingBrowsersSheet = false
     @State private var isBrowsersRowHovered = false
 
     var body: some View {
@@ -116,8 +121,7 @@ private struct SettingsView: View {
 
                 SettingsCardContainer {
                     Button {
-                        store.refresh()
-                        showingBrowsersSheet = true
+                        viewModel.openBrowsersSheet()
                     } label: {
                         HStack(spacing: 12) {
                             BrowserIconStack(browsers: store.iconPreviewBrowsers)
@@ -321,7 +325,7 @@ private struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 470)
-        .sheet(isPresented: $showingBrowsersSheet) {
+        .sheet(isPresented: $viewModel.showingBrowsersSheet) {
             BrowsersPermissionsSheet(store: store)
         }
     }
@@ -556,12 +560,15 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
-    public func show(focusCustomDelay: Bool = false) {
+    public func show(focusCustomDelay: Bool = false, openBrowsersSheet: Bool = false) {
         NSApp.setActivationPolicy(.regular)
         if let window {
             viewModel?.refreshStatus()
             if focusCustomDelay {
                 viewModel?.beginCustomDelayEditing()
+            }
+            if openBrowsersSheet {
+                viewModel?.openBrowsersSheet()
             }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -576,6 +583,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         )
         if focusCustomDelay {
             vm.beginCustomDelayEditing()
+        }
+        if openBrowsersSheet {
+            vm.openBrowsersSheet()
         }
         self.viewModel = vm
 

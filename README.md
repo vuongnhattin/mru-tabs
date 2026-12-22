@@ -38,7 +38,7 @@ xattr -cr /Applications/MRUTabs.app
 open /Applications/MRUTabs.app
 ```
 
-Then follow the Setup window. (`xattr -cr` clears the Gatekeeper quarantine flag since the release binary is not notarized.)
+Then open **Settings → Browsers & Permissions** from the menu bar icon (it opens automatically on first launch) to enable your browsers, grant permission, and install the browser extension. (`xattr -cr` clears the Gatekeeper quarantine flag since the release binary is not notarized.)
 
 To uninstall:
 
@@ -60,7 +60,7 @@ Build, install `~/Applications/MRUTabs (Developer).app`, register its native mes
 ./build.sh --dev --install
 ```
 
-Then follow the Setup window.
+Then open **Settings → Browsers & Permissions** from the menu bar icon to enable your browsers, grant permission, and load the unpacked `extension/` directory in your browser.
 
 Run all unit tests (Swift & extension):
 

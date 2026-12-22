@@ -14,11 +14,11 @@ This document records the real issues encountered while building and running **M
   - macOS 27.3 SDK (`AXUIElement.h`) introduces **`kAXTrustedCheckOptionTargetBundleIdentifier`** (and `kAXTrustedCheckTargetAllApplications`):
     - Calling `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionTargetBundleIdentifier: bundleId, kAXTrustedCheckOptionPrompt: false])` accurately checks per-app access **even when the target browser is not running**.
     - Setting `kAXTrustedCheckOptionPrompt: true` triggers the native macOS 27.3 per-app prompt via `universalAccessAuthWarn` **the first time**, but if the user ever dismissed/denied the prompt earlier, `universalAccessAuthWarn` logs `phase=recentlyDenied via=bundle` and **silently drops all subsequent prompts** with no error return.
-    - **Mitigation:** After calling `requestAccess(forBundleId:)`, check `Permissions.isSystemPermissionPromptVisible()` after ~0.45s; if no `universalAccessAuthWarn` dialog appeared and access is still denied, automatically open `Privacy & Security` (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension`) and display inline instructions pointing to *System & App Protection Override → Always*.
+    - **Mitigation:** After calling `requestAccess(forBundleId:)`, check `Permissions.isSystemPermissionPromptVisible()` after ~0.45s; if no `universalAccessAuthWarn` dialog appeared and access is still denied, automatically open *System & App Protection Override* (`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`) and display inline instructions pointing to *System & App Protection Override → Always*.
 - **Rules for future agents:**
   - Do **not** revert `EventTapController` to `.cgSessionEventTap` or `.cghidEventTap` — both global taps return valid ports (`enabled=true`) yet receive 0 browser events under macOS 27.3 per-app control.
   - Always check/request per-browser access with `kAXTrustedCheckOptionTargetBundleIdentifier` instead of bare `AXIsProcessTrusted()`.
-  - Keep a fallback button opening `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension` so users who previously denied the prompt or chose *Ask First* can switch to **Always** under *System & App Protection Override*.
+  - Keep a fallback button opening `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility` so users who previously denied the prompt or chose *Ask First* can switch to **Always** under *System & App Protection Override*.
 
 ---
 

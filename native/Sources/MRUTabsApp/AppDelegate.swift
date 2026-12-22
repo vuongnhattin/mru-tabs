@@ -13,7 +13,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private lazy var ipcServer = IPCServer(targetBundleIds: Set(AppSettings.defaultTargetBundleIds))
     private var browserStatusStore: BrowserStatusStore!
     private var updateChecker: UpdateChecker!
-    private var setupWindowController: SetupWindowController!
     private var settingsWindowController: SettingsWindowController!
     private var updateWindowController: UpdateWindowController!
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
@@ -76,7 +75,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         updateChecker.startAutomaticChecks()
 
         if !settings.hasCompletedFirstLaunch {
-            openSetupWindow(step: .chooseBrowsers)
+            settings.hasCompletedFirstLaunch = true
+            settingsWindowController.show()
         }
     }
 
@@ -86,7 +86,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let alreadyGranted = installed.filter { Permissions.hasAccess(toBundleId: $0) }
         if !alreadyGranted.isEmpty {
             settings.selectedBrowserBundleIds = Set(alreadyGranted)
-        } else if !settings.hasCompletedFirstLaunch && installed.count == 1 {
+        } else if installed.count == 1 {
             settings.selectedBrowserBundleIds = Set(installed)
         } else {
             settings.selectedBrowserBundleIds = []
@@ -124,19 +124,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         checker.onAutomaticUpdateFound = { [weak self] release in
             guard let self else { return }
-            guard self.setupWindowController?.isVisible != true else { return }
             let isSessionActive = self.stateLock.withLock { self.session.isActive }
             guard !isSessionActive else { return }
             self.showUpdateWindow(for: release)
         }
-
-        self.setupWindowController = SetupWindowController(
-            store: store,
-            settings: settings,
-            onDidClose: { [weak self] in
-                self?.updateActivationPolicyIfNoWindowsVisible()
-            }
-        )
 
         self.settingsWindowController = SettingsWindowController(
             settings: settings,
@@ -160,8 +151,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     @MainActor
     private func updateActivationPolicyIfNoWindowsVisible() {
-        let hasVisible = (setupWindowController?.isVisible == true)
-            || (settingsWindowController?.isVisible == true)
+        let hasVisible = (settingsWindowController?.isVisible == true)
             || (updateWindowController?.isVisible == true)
         if !hasVisible {
             NSApp.setActivationPolicy(.accessory)
@@ -170,7 +160,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     @MainActor
     private func refreshVisibleWindows() {
-        setupWindowController?.refreshIfVisible()
         settingsWindowController?.refreshIfVisible()
     }
 
@@ -180,11 +169,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if flag {
-            if setupWindowController?.isVisible == true {
-                setupWindowController.show()
-            } else {
-                openSettingsWindow()
-            }
+            openSettingsWindow()
             return true
         }
         DispatchQueue.main.async { [weak self] in
@@ -322,14 +307,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
         if !browserStatusStore.hasAnySelectedBrowser {
             let setupAlertItem = NSMenuItem(
-                title: "Finish Setup…",
-                action: #selector(openSetupChooseBrowsers),
+                title: "Select Browsers…",
+                action: #selector(openBrowsersSettings),
                 keyEquivalent: ""
             )
             setupAlertItem.target = self
             setupAlertItem.image = NSImage(
                 systemSymbolName: "exclamationmark.triangle.fill",
-                accessibilityDescription: "Setup needed"
+                accessibilityDescription: "Browser selection needed"
             )
             statusMenu.addItem(setupAlertItem)
             statusMenu.addItem(.separator())
@@ -339,7 +324,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 : "Allow Selected Browsers…"
             let permAlertItem = NSMenuItem(
                 title: title,
-                action: #selector(openSetupPermissions),
+                action: #selector(openBrowsersSettings),
                 keyEquivalent: ""
             )
             permAlertItem.target = self
@@ -352,7 +337,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         } else if !browserStatusStore.needsExtensionBrowsers.isEmpty {
             let extAlertItem = NSMenuItem(
                 title: "Install Browser Extension…",
-                action: #selector(openSetupExtension),
+                action: #selector(openBrowsersSettings),
                 keyEquivalent: ""
             )
             extAlertItem.target = self
@@ -367,19 +352,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
         statusMenu.addItem(settingsItem)
-
-        let setupGuideItem = NSMenuItem(title: "Setup Guide…", action: #selector(openSetupChooseBrowsers), keyEquivalent: "")
-        setupGuideItem.target = self
-        statusMenu.addItem(setupGuideItem)
-
-        let isCheckingUpdates = updateChecker?.isChecking ?? false
-        let checkUpdatesItem = NSMenuItem(
-            title: isCheckingUpdates ? "Checking for Updates…" : "Check for Updates…",
-            action: isCheckingUpdates ? nil : #selector(checkForUpdatesManually),
-            keyEquivalent: ""
-        )
-        checkUpdatesItem.target = self
-        statusMenu.addItem(checkUpdatesItem)
         statusMenu.addItem(.separator())
 
         // Overlay Delay submenu
@@ -442,23 +414,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     @MainActor
-    @objc private func openSetupChooseBrowsers() {
-        openSetupWindow(step: .chooseBrowsers)
-    }
-
-    @MainActor
-    @objc private func openSetupPermissions() {
-        openSetupWindow(step: .permissions)
-    }
-
-    @MainActor
-    @objc private func openSetupExtension() {
-        openSetupWindow(step: .extensionInstall)
-    }
-
-    @MainActor
-    private func openSetupWindow(step: SetupStep) {
-        setupWindowController.show(step: step)
+    @objc private func openBrowsersSettings() {
+        settingsWindowController.show(openBrowsersSheet: true)
     }
 
     @MainActor
