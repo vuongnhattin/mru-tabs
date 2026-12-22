@@ -1,9 +1,8 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -14,35 +13,42 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run unit tests
+        run: ./build.sh --test
 
       - name: Build Universal MRUTabs.app
         env:
+          APP_VERSION: ${{ github.event.release.tag_name }}
           SWIFT_BUILD_FLAGS: "--arch arm64 --arch x86_64"
         run: ./build.sh
 
       - name: Package zip and compute SHA256
         id: package
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG_NAME#v}"
           ZIP_NAME="MRUTabs-${VERSION}.zip"
           ditto -c -k --sequesterRsrc --keepParent build/MRUTabs.app "$ZIP_NAME"
           SHA256="$(shasum -a 256 "$ZIP_NAME" | awk '{print $1}')"
+          printf '%s  %s\n' "$SHA256" "$ZIP_NAME" > SHA256SUMS.txt
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ steps.package.outputs.zip_name }}
-          body: |
-            ### Install via Homebrew
-            ```sh
-            brew install --cask vuongnhattin/tap/mru-tabs
-            ```
-            **SHA256:** `${{ steps.package.outputs.sha256 }}`
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
+        run: |
+          gh release upload "$TAG_NAME" "$ZIP_NAME" SHA256SUMS.txt --clobber
 
       - name: Update Homebrew Cask
+        if: ${{ !github.event.release.prerelease }}
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.package.outputs.version }}

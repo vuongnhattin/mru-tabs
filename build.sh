@@ -103,6 +103,23 @@ fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $DISPLAY_NAME" "$APP_BUNDLE/Contents/Info.plist"
 
+RESOLVED_VERSION="${APP_VERSION:-}"
+if [[ -z "$RESOLVED_VERSION" ]]; then
+  RESOLVED_VERSION="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || true)"
+fi
+RESOLVED_VERSION="${RESOLVED_VERSION#v}"
+if [[ -n "$RESOLVED_VERSION" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $RESOLVED_VERSION" "$APP_BUNDLE/Contents/Info.plist"
+fi
+
+RESOLVED_BUILD="${APP_BUILD:-}"
+if [[ -z "$RESOLVED_BUILD" ]]; then
+  RESOLVED_BUILD="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || true)"
+fi
+if [[ -n "$RESOLVED_BUILD" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $RESOLVED_BUILD" "$APP_BUNDLE/Contents/Info.plist"
+fi
+
 EXT_ID=""
 if [[ -f "$ROOT_DIR/extension/.extension-id" ]]; then
   EXT_ID="$(tr -d '[:space:]' < "$ROOT_DIR/extension/.extension-id")"
