@@ -5,6 +5,8 @@ import SwiftUI
 public final class BrowserStatusStore: ObservableObject {
     @Published public private(set) var browsers: [SupportedBrowserStatus] = []
     @Published public private(set) var requestedPermissionBundleIds: Set<String> = []
+    @Published public private(set) var promptingBundleId: String? = nil
+    @Published public private(set) var suppressedPromptBrowserName: String? = nil
 
     private let getConnectedBundleIds: () -> Set<String>
     private let onPermissionsChanged: () -> Void
@@ -21,15 +23,41 @@ public final class BrowserStatusStore: ObservableObject {
     public func refresh() {
         let connected = getConnectedBundleIds()
         browsers = BrowserCatalog.collectStatuses(connectedBundleIds: connected)
+        if !hasPendingPromptedBrowser {
+            suppressedPromptBrowserName = nil
+        }
     }
 
     public func requestPermission(for bundleId: String) {
         requestedPermissionBundleIds.insert(bundleId)
-        _ = Permissions.requestAccess(forBundleId: bundleId)
+        promptingBundleId = bundleId
+        let trusted = Permissions.requestAccess(forBundleId: bundleId)
         onPermissionsChanged()
         refresh()
 
-        for delay in [0.5, 1.5, 3.0] {
+        if trusted {
+            promptingBundleId = nil
+            suppressedPromptBrowserName = nil
+            return
+        }
+
+        // macOS 27.3's universalAccessAuthWarn silently suppresses prompts when a bundle was
+        // previously denied/dismissed (`recentlyDenied`). If no system dialog appears shortly
+        // after requesting access, open Privacy & Security directly so the button is never a no-op.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self else { return }
+            if self.promptingBundleId == bundleId {
+                self.promptingBundleId = nil
+            }
+            self.onPermissionsChanged()
+            self.refresh()
+            if !Permissions.hasAccess(toBundleId: bundleId) && !Permissions.isSystemPermissionPromptVisible() {
+                self.suppressedPromptBrowserName = BrowserCatalog.displayName(forBundleId: bundleId)
+                Permissions.openPrivacySecuritySettings()
+            }
+        }
+
+        for delay in [1.5, 3.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
                 self.onPermissionsChanged()

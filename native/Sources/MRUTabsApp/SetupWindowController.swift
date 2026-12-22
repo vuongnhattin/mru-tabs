@@ -158,6 +158,7 @@ private struct SetupView: View {
                 ForEach(Array(store.browsers.enumerated()), id: \.element.id) { index, browser in
                     SetupPermissionRow(
                         browser: browser,
+                        isRequesting: store.promptingBundleId == browser.bundleId,
                         onAllow: {
                             store.requestPermission(for: browser.bundleId)
                         }
@@ -168,13 +169,13 @@ private struct SetupView: View {
                 }
             }
 
-            if store.hasPendingPromptedBrowser {
+            if store.suppressedPromptBrowserName != nil || store.hasPendingPromptedBrowser {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "info.circle.fill")
                         .font(.callout)
                         .foregroundStyle(.secondary)
 
-                    Text("Didn't see a prompt or chose Ask First? Enable your browser under Privacy & Security → System & App Protection Override and pick \"At Any Time\".")
+                    Text(permissionGuidanceText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -207,6 +208,13 @@ private struct SetupView: View {
                 }
             }
         }
+    }
+
+    private var permissionGuidanceText: String {
+        if let browserName = store.suppressedPromptBrowserName {
+            return "macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"At Any Time\")."
+        }
+        return "Didn't see a prompt or chose Ask First? Open Privacy & Security → System & App Protection Override and allow your browser (\"At Any Time\")."
     }
 
     private var extensionStepBrowsers: [SupportedBrowserStatus] {
@@ -329,6 +337,7 @@ private struct SetupView: View {
 
 private struct SetupPermissionRow: View {
     let browser: SupportedBrowserStatus
+    let isRequesting: Bool
     let onAllow: () -> Void
 
     var body: some View {
@@ -360,11 +369,12 @@ private struct SetupPermissionRow: View {
                     .foregroundStyle(.green)
                     .fixedSize()
             } else {
-                Button("Allow") {
+                Button(isRequesting ? "Opening…" : "Allow") {
                     onAllow()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .disabled(isRequesting)
                 .fixedSize()
             }
         }

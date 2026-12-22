@@ -271,6 +271,7 @@ private struct BrowsersPermissionsSheet: View {
                 ForEach(Array(store.browsers.enumerated()), id: \.element.id) { index, browser in
                     BrowserPermissionModalRow(
                         browser: browser,
+                        isRequesting: store.promptingBundleId == browser.bundleId,
                         onAllow: {
                             store.requestPermission(for: browser.bundleId)
                         },
@@ -282,6 +283,23 @@ private struct BrowsersPermissionsSheet: View {
                         Divider()
                     }
                 }
+            }
+
+            if let browserName = store.suppressedPromptBrowserName {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+
+                    Text("macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"At Any Time\").")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.035))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
             HStack(spacing: 10) {
@@ -307,6 +325,7 @@ private struct BrowsersPermissionsSheet: View {
 
 private struct BrowserPermissionModalRow: View {
     let browser: SupportedBrowserStatus
+    let isRequesting: Bool
     let onAllow: () -> Void
     let onInstallExtension: () -> Void
 
@@ -354,11 +373,12 @@ private struct BrowserPermissionModalRow: View {
                     .fixedSize()
 
             case .needsPermission:
-                Button("Allow") {
+                Button(isRequesting ? "Opening…" : "Allow") {
                     onAllow()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .disabled(isRequesting)
                 .fixedSize()
 
             case .notInstalled:

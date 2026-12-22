@@ -45,6 +45,21 @@ public enum Permissions {
         return trusted
     }
 
+    /// Checks whether macOS's `universalAccessAuthWarn` consent dialog is currently visible on screen.
+    public static func isSystemPermissionPromptVisible() -> Bool {
+        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.accessibility.universalAccessAuthWarn" {
+            return true
+        }
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        return list.contains { info in
+            guard let owner = info[kCGWindowOwnerName as String] as? String else { return false }
+            let layer = (info[kCGWindowLayer as String] as? Int) ?? 0
+            return owner == "universalAccessAuthWarn" && layer >= 0
+        }
+    }
+
     /// Opens System Settings → Privacy & Security so users can manage
     /// System & App Protection Override (e.g. switch Ask First → At Any Time).
     public static func openPrivacySecuritySettings() {
