@@ -11,20 +11,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let settings = AppSettings()
     private let registry = ClientRegistry()
     private lazy var ipcServer = IPCServer(targetBundleIds: settings.targetBundleIds)
-    private lazy var settingsWindowController = SettingsWindowController(
-        settings: settings,
-        onOverlayDelayChanged: { [weak self] ms in
-            guard let self else { return }
-            let seconds = TimeInterval(ms) / 1000.0
-            self.stateLock.withLock {
-                self.session.overlayDelay = seconds
-            }
-        },
-        onRecheckTap: { [weak self] in
-            self?.tryStartEventTap()
-            self?.recheckAllClientPermissions()
-        }
-    )
+    private var browserStatusStore: BrowserStatusStore!
+    private var setupWindowController: SetupWindowController!
+    private var settingsWindowController: SettingsWindowController!
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
 
     private struct FrontmostBrowser: Equatable {
@@ -75,6 +64,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             self?.overlayController.hide()
         }
 
+        setupUIControllers()
         setupMainMenu()
         setupStatusItem()
         setupFrontmostTracking()
@@ -82,9 +72,60 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         setupEventTap()
 
         if !settings.hasCompletedFirstLaunch {
-            settings.hasCompletedFirstLaunch = true
-            openSettingsWindow()
+            openSetupWindow(step: .permissions)
         }
+    }
+
+    @MainActor
+    private func setupUIControllers() {
+        let store = BrowserStatusStore(
+            getConnectedBundleIds: { [weak self] in
+                self?.registry.connectedBrowserBundleIds() ?? []
+            },
+            onPermissionsChanged: { [weak self] in
+                self?.tryStartEventTap()
+                self?.recheckAllClientPermissions()
+            }
+        )
+        self.browserStatusStore = store
+
+        self.setupWindowController = SetupWindowController(
+            store: store,
+            settings: settings,
+            onDidClose: { [weak self] in
+                self?.updateActivationPolicyIfNoWindowsVisible()
+            }
+        )
+
+        self.settingsWindowController = SettingsWindowController(
+            settings: settings,
+            store: store,
+            onOverlayDelayChanged: { [weak self] ms in
+                guard let self else { return }
+                let seconds = TimeInterval(ms) / 1000.0
+                self.stateLock.withLock {
+                    self.session.overlayDelay = seconds
+                }
+            },
+            onDidClose: { [weak self] in
+                self?.updateActivationPolicyIfNoWindowsVisible()
+            }
+        )
+    }
+
+    @MainActor
+    private func updateActivationPolicyIfNoWindowsVisible() {
+        let hasVisible = (setupWindowController?.isVisible == true)
+            || (settingsWindowController?.isVisible == true)
+        if !hasVisible {
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+
+    @MainActor
+    private func refreshVisibleWindows() {
+        setupWindowController?.refreshIfVisible()
+        settingsWindowController?.refreshIfVisible()
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -93,7 +134,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if flag {
-            openSettingsWindow()
+            if setupWindowController?.isVisible == true {
+                setupWindowController.show()
+            } else {
+                openSettingsWindow()
+            }
             return true
         }
         DispatchQueue.main.async { [weak self] in
@@ -194,12 +239,46 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         rebuildMenu()
     }
 
+    @MainActor
     private func rebuildMenu() {
         statusMenu.removeAllItems()
+        browserStatusStore.refresh()
 
-        let settingsItem = NSMenuItem(title: "Settings...", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        if !browserStatusStore.hasAnyAllowedBrowser {
+            let setupAlertItem = NSMenuItem(
+                title: "Finish Setup…",
+                action: #selector(openSetupPermissions),
+                keyEquivalent: ""
+            )
+            setupAlertItem.target = self
+            setupAlertItem.image = NSImage(
+                systemSymbolName: "exclamationmark.triangle.fill",
+                accessibilityDescription: "Setup needed"
+            )
+            statusMenu.addItem(setupAlertItem)
+            statusMenu.addItem(.separator())
+        } else if !browserStatusStore.hasAnyReadyBrowser && !browserStatusStore.needsExtensionBrowsers.isEmpty {
+            let extAlertItem = NSMenuItem(
+                title: "Install Browser Extension…",
+                action: #selector(openSetupExtension),
+                keyEquivalent: ""
+            )
+            extAlertItem.target = self
+            extAlertItem.image = NSImage(
+                systemSymbolName: "puzzlepiece.extension",
+                accessibilityDescription: "Extension needed"
+            )
+            statusMenu.addItem(extAlertItem)
+            statusMenu.addItem(.separator())
+        }
+
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
         statusMenu.addItem(settingsItem)
+
+        let setupGuideItem = NSMenuItem(title: "Setup Guide…", action: #selector(openSetupPermissions), keyEquivalent: "")
+        setupGuideItem.target = self
+        statusMenu.addItem(setupGuideItem)
         statusMenu.addItem(.separator())
 
         // Overlay Delay submenu
@@ -251,12 +330,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         statusMenu.addItem(quitItem)
     }
 
+    @MainActor
     @objc private func openSettingsWindow() {
         settingsWindowController.show()
     }
 
+    @MainActor
     @objc private func openCustomDelaySettings() {
         settingsWindowController.show(focusCustomDelay: true)
+    }
+
+    @MainActor
+    @objc private func openSetupPermissions() {
+        openSetupWindow(step: .permissions)
+    }
+
+    @MainActor
+    @objc private func openSetupExtension() {
+        openSetupWindow(step: .extensionInstall)
+    }
+
+    @MainActor
+    private func openSetupWindow(step: SetupStep) {
+        setupWindowController.show(step: step)
     }
 
     @objc private func selectOverlayDelay(_ sender: NSMenuItem) {
@@ -356,6 +452,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 if self.ungrantedClientIds.isEmpty {
                     self.stopPermissionRetryTimer()
                 }
+                self.refreshVisibleWindows()
             }
             let shouldCancel = self.stateLock.withLock { () -> Bool in
                 self.pendingBroadcastClientIds.remove(clientId)
@@ -398,6 +495,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 incognitoAllowed: incognitoAllowed
             )
             sendPermissionStatus(to: clientId)
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshVisibleWindows()
+            }
 
         case let .focus(focused, windowId):
             registry.handleFocus(clientId: clientId, focused: focused, windowId: windowId)
@@ -513,16 +613,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         ))
 
         let browserPid = runningTargetBrowserPid()
-        if eventTap.start(forPid: browserPid) {
-            logger.info("Startup: eventTap started (browserPid=\(browserPid ?? -1))")
+        if let browserPid, eventTap.start(forPid: browserPid) {
+            logger.info("Startup: eventTap started (browserPid=\(browserPid))")
             return
         }
 
-        let shouldPrompt = !Permissions.usesPerAppProtectionOverride
-        let trusted = Permissions.isAccessibilityTrusted(prompt: shouldPrompt)
-        logger.info("Startup: eventTap failed, axTrusted=\(trusted), perAppOverride=\(!shouldPrompt), browserPid=\(browserPid ?? -1)")
-        settingsWindowController.show()
-        startAccessibilityRetryTimer()
+        logger.info("Startup: eventTap deferred (browserPid=\(browserPid ?? -1))")
+        if browserPid != nil {
+            startAccessibilityRetryTimer()
+        }
     }
 
     private func startAccessibilityRetryTimer() {
@@ -536,39 +635,30 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if eventTap.start(forPid: runningTargetBrowserPid()) {
             accessibilityRetryTimer?.invalidate()
             accessibilityRetryTimer = nil
-            settingsWindowController.refreshIfVisible()
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshVisibleWindows()
+            }
             recheckAllClientPermissions()
         }
     }
 
     private func isPermissionGranted(for client: ClientInfo) -> Bool {
-        if let pid = client.browserPid {
-            return Permissions.hasAccessToProcess(pid: pid)
+        if let bundleId = client.browserBundleId, !bundleId.isEmpty {
+            return Permissions.hasAccess(toBundleId: bundleId)
         }
-        if let bundleId = client.browserBundleId,
-           let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleId }) {
-            return Permissions.hasAccessToProcess(pid: app.processIdentifier)
+        if let pid = client.browserPid,
+           let bundleId = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier {
+            return Permissions.hasAccess(toBundleId: bundleId)
         }
-        if let pid = runningTargetBrowserPid() {
-            return Permissions.hasAccessToProcess(pid: pid)
+        if let frontBundleId = stateLock.withLock({ frontmostBrowser?.bundleId }) {
+            return Permissions.hasAccess(toBundleId: frontBundleId)
         }
-        return !Permissions.usesPerAppProtectionOverride && Permissions.isAccessibilityTrusted(prompt: false)
+        return false
     }
 
     private func permissionDeniedMessage(for browserBundleId: String?) -> String {
-        let browserName: String
-        switch browserBundleId {
-        case "com.brave.Browser":
-            browserName = "Brave Browser"
-        case "com.google.Chrome":
-            browserName = "Google Chrome"
-        default:
-            browserName = "this browser"
-        }
-        if Permissions.usesPerAppProtectionOverride {
-            return "Allow \(MRUTabsConstants.appDisplayName) to control \(browserName) in Privacy & Security → Override System & App Protections."
-        }
-        return "Enable \(MRUTabsConstants.appDisplayName) in Privacy & Security → Accessibility."
+        let browserName = BrowserCatalog.displayName(forBundleId: browserBundleId)
+        return "Allow \(MRUTabsConstants.appDisplayName) to control \(browserName) in \(MRUTabsConstants.appDisplayName) Settings (or System Settings → Privacy & Security → System & App Protection Override)."
     }
 
     private func sendPermissionStatus(to clientId: Int) {

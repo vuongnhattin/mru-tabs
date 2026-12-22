@@ -56,12 +56,14 @@ public final class EventTapController {
     }
 
     /// Attaches a per-PID CGEventTap directly to the frontmost supported browser's process.
-    /// On macOS 27+, per-app control ("Override System & App Protections" for Brave/Chrome)
-    /// allows tapCreateForPid for that browser even without global Accessibility.
-    /// Falls back to `.cgSessionEventTap` if `pid` is nil or `tapCreateForPid` returns nil.
+    /// On macOS 27.3+, per-app control ("System & App Protection Override") routes browser
+    /// keyboard events only through a PID-targeted event tap.
     @discardableResult
     public func start(forPid pid: pid_t? = nil) -> Bool {
-        if let pid, isRunning, currentTargetPid == pid {
+        guard let pid else {
+            return false
+        }
+        if isRunning, currentTargetPid == pid {
             return true
         }
         if isRunning {
@@ -75,51 +77,24 @@ public final class EventTapController {
 
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
-        var createdPort: CFMachPort?
-        var modeDesc = ""
-
-        if let pid {
-            if let pidPort = CGEvent.tapCreateForPid(
-                pid: pid,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: eventMask,
-                callback: eventTapCallback,
-                userInfo: userInfo
-            ) {
-                createdPort = pidPort
-                modeDesc = "pid(\(pid))"
-            } else {
-                logger.warning("CGEvent.tapCreateForPid(\(pid)) returned nil; falling back to cgSessionEventTap")
-            }
-        }
-
-        if createdPort == nil {
-            if let sessionPort = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: eventMask,
-                callback: eventTapCallback,
-                userInfo: userInfo
-            ) {
-                createdPort = sessionPort
-                modeDesc = "session"
-            }
-        }
-
-        guard let port = createdPort else {
-            logger.warning("CGEventTap creation failed (pid=\(pid ?? -1))")
+        guard let port = CGEvent.tapCreateForPid(
+            pid: pid,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: eventMask,
+            callback: eventTapCallback,
+            userInfo: userInfo
+        ) else {
+            logger.warning("CGEvent.tapCreateForPid(\(pid)) returned nil")
             return false
         }
 
-        let finalModeDesc = modeDesc
-        let isPidTap = finalModeDesc.hasPrefix("pid")
+        let modeDesc = "pid(\(pid))"
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         lock.withLock {
             self.tapPort = port
             self.runLoopSource = source
-            self.attachedPid = isPidTap ? pid : nil
+            self.attachedPid = pid
             self.swallowedKeyCodes.removeAll()
             let initialFlags = CGEventSource.flagsState(.combinedSessionState)
             self.lastCtrlDown = initialFlags.contains(.maskControl)
@@ -141,7 +116,7 @@ public final class EventTapController {
             }
             CGEvent.tapEnable(tap: port, enable: true)
             let enabled = CGEvent.tapIsEnabled(tap: port)
-            logger.info("CGEventTap started [\(finalModeDesc, privacy: .public)] enabled=\(enabled)")
+            logger.info("CGEventTap started [\(modeDesc, privacy: .public)] enabled=\(enabled)")
             readySem.signal()
             CFRunLoopRun()
         }

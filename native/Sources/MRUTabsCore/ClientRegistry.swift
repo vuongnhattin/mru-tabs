@@ -193,6 +193,17 @@ public final class ClientRegistry: @unchecked Sendable {
         }
     }
 
+    public func connectedBrowserBundleIds() -> Set<String> {
+        lock.withLock {
+            Set(clients.values.compactMap { info -> String? in
+                guard info.helloReceived, let bundleId = info.browserBundleId, !bundleId.isEmpty else {
+                    return nil
+                }
+                return bundleId
+            })
+        }
+    }
+
     public func summary() -> ClientRegistrySummary {
         lock.withLock {
             let focused = clients.values

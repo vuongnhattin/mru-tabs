@@ -164,10 +164,10 @@ public struct OverlayView: View {
                             scrollToSelected(proxy: proxy, index: model.selectedIndex)
                         }
                     }
-                    .onChange(of: model.selectedIndex) { newIndex in
+                    .onChange(of: model.selectedIndex) { _, newIndex in
                         scrollToSelected(proxy: proxy, index: newIndex)
                     }
-                    .onChange(of: model.tabs.count) { _ in
+                    .onChange(of: model.tabs.count) { _, _ in
                         scrollToSelected(proxy: proxy, index: model.selectedIndex)
                     }
                 }

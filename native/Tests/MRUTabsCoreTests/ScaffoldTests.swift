@@ -376,4 +376,21 @@ final class ClientRegistryTests: XCTestCase {
         registry.handleFocus(clientId: 1, focused: false, windowId: nil)
         XCTAssertFalse(registry.hasFocusedClient(forBrowserPid: 200, bundleId: "com.google.Chrome"))
     }
+
+    func testConnectedBrowserBundleIdsIncludesOnlyInitializedClients() {
+        let registry = ClientRegistry()
+        registry.register(clientId: 1, browserPid: 100, browserBundleId: "com.brave.Browser")
+        registry.register(clientId: 2, browserPid: 200, browserBundleId: "com.google.Chrome")
+
+        XCTAssertTrue(registry.connectedBrowserBundleIds().isEmpty)
+
+        registry.handleHello(clientId: 1, extVersion: "0.2.0", focused: true, windowId: 1)
+        XCTAssertEqual(registry.connectedBrowserBundleIds(), ["com.brave.Browser"])
+
+        registry.handleHello(clientId: 2, extVersion: "0.2.0", focused: false, windowId: nil)
+        XCTAssertEqual(registry.connectedBrowserBundleIds(), ["com.brave.Browser", "com.google.Chrome"])
+
+        registry.unregister(clientId: 1)
+        XCTAssertEqual(registry.connectedBrowserBundleIds(), ["com.google.Chrome"])
+    }
 }
