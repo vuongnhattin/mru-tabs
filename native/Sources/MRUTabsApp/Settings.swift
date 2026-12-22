@@ -26,6 +26,7 @@ public final class AppSettings {
     private enum Keys {
         static let overlayDelayMs = "overlayDelayMs"
         static let targetBundleIds = "targetBundleIds"
+        static let selectedBrowserBundleIds = "selectedBrowserBundleIds"
         static let hasCompletedFirstLaunch = "hasCompletedFirstLaunch"
     }
 
@@ -61,6 +62,32 @@ public final class AppSettings {
         set {
             defaults.set(Array(newValue), forKey: Keys.targetBundleIds)
         }
+    }
+
+    public var hasConfiguredBrowsers: Bool {
+        defaults.object(forKey: Keys.selectedBrowserBundleIds) != nil
+    }
+
+    public var selectedBrowserBundleIds: Set<String> {
+        get {
+            guard let arr = defaults.stringArray(forKey: Keys.selectedBrowserBundleIds) else {
+                return []
+            }
+            return Set(arr)
+        }
+        set {
+            defaults.set(Array(newValue).sorted(), forKey: Keys.selectedBrowserBundleIds)
+        }
+    }
+
+    public func setBrowserSelected(_ bundleId: String, selected: Bool) {
+        var current = selectedBrowserBundleIds
+        if selected {
+            current.insert(bundleId)
+        } else {
+            current.remove(bundleId)
+        }
+        selectedBrowserBundleIds = current
     }
 
     public var hasCompletedFirstLaunch: Bool {

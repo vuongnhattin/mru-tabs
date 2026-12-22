@@ -8,24 +8,50 @@ public final class BrowserStatusStore: ObservableObject {
     @Published public private(set) var promptingBundleId: String? = nil
     @Published public private(set) var suppressedPromptBrowserName: String? = nil
 
+    private let settings: AppSettings
     private let getConnectedBundleIds: () -> Set<String>
     private let onPermissionsChanged: () -> Void
+    private let onSelectionChanged: () -> Void
 
     public init(
+        settings: AppSettings,
         getConnectedBundleIds: @escaping () -> Set<String>,
-        onPermissionsChanged: @escaping () -> Void
+        onPermissionsChanged: @escaping () -> Void,
+        onSelectionChanged: @escaping () -> Void
     ) {
+        self.settings = settings
         self.getConnectedBundleIds = getConnectedBundleIds
         self.onPermissionsChanged = onPermissionsChanged
+        self.onSelectionChanged = onSelectionChanged
         refresh()
     }
 
     public func refresh() {
         let connected = getConnectedBundleIds()
-        browsers = BrowserCatalog.collectStatuses(connectedBundleIds: connected)
+        browsers = BrowserCatalog.collectStatuses(
+            connectedBundleIds: connected,
+            selectedBundleIds: settings.selectedBrowserBundleIds
+        )
         if !hasPendingPromptedBrowser {
             suppressedPromptBrowserName = nil
         }
+    }
+
+    public func setBrowserSelected(_ bundleId: String, selected: Bool) {
+        settings.setBrowserSelected(bundleId, selected: selected)
+        if !selected {
+            requestedPermissionBundleIds.remove(bundleId)
+            if promptingBundleId == bundleId {
+                promptingBundleId = nil
+            }
+        }
+        refresh()
+        onSelectionChanged()
+    }
+
+    public func toggleBrowserSelected(_ bundleId: String) {
+        let currentlySelected = settings.selectedBrowserBundleIds.contains(bundleId)
+        setBrowserSelected(bundleId, selected: !currentlySelected)
     }
 
     public func requestPermission(for bundleId: String) {
@@ -78,16 +104,28 @@ public final class BrowserStatusStore: ObservableObject {
         browsers.filter(\.isInstalled)
     }
 
+    public var selectedBrowsers: [SupportedBrowserStatus] {
+        browsers.filter { $0.isInstalled && $0.isSelected }
+    }
+
     public var readyBrowsers: [SupportedBrowserStatus] {
-        browsers.filter { $0.setupState == .ready }
+        selectedBrowsers.filter { $0.setupState == .ready }
     }
 
     public var allowedBrowsers: [SupportedBrowserStatus] {
-        browsers.filter { $0.isInstalled && $0.isPermissionGranted }
+        selectedBrowsers.filter(\.isPermissionGranted)
+    }
+
+    public var needsPermissionBrowsers: [SupportedBrowserStatus] {
+        selectedBrowsers.filter { $0.setupState == .needsPermission }
     }
 
     public var needsExtensionBrowsers: [SupportedBrowserStatus] {
-        browsers.filter { $0.setupState == .extensionNotConnected }
+        selectedBrowsers.filter { $0.setupState == .extensionNotConnected }
+    }
+
+    public var hasAnySelectedBrowser: Bool {
+        !selectedBrowsers.isEmpty
     }
 
     public var hasAnyReadyBrowser: Bool {
@@ -98,53 +136,68 @@ public final class BrowserStatusStore: ObservableObject {
         !allowedBrowsers.isEmpty
     }
 
+    public var allSelectedBrowsersAllowed: Bool {
+        hasAnySelectedBrowser && needsPermissionBrowsers.isEmpty
+    }
+
     public var hasPendingPromptedBrowser: Bool {
-        browsers.contains { browser in
-            browser.isInstalled
-                && !browser.isPermissionGranted
+        selectedBrowsers.contains { browser in
+            !browser.isPermissionGranted
                 && requestedPermissionBundleIds.contains(browser.bundleId)
         }
     }
 
     public var summarySubtitle: String {
+        if installedBrowsers.isEmpty {
+            return "No supported browsers installed"
+        }
+        if !hasAnySelectedBrowser {
+            return "No browsers selected"
+        }
+        if let firstNeedsPerm = needsPermissionBrowsers.first {
+            return needsPermissionBrowsers.count == 1
+                ? "\(firstNeedsPerm.displayName) needs permission"
+                : "\(needsPermissionBrowsers.count) browsers need permission"
+        }
+        if let firstNeedsExt = needsExtensionBrowsers.first {
+            return needsExtensionBrowsers.count == 1
+                ? "\(firstNeedsExt.displayName) needs extension"
+                : "\(needsExtensionBrowsers.count) browsers need extension"
+        }
         if readyBrowsers.count == 1 {
             return "\(readyBrowsers[0].displayName) ready"
         }
         if readyBrowsers.count > 1 {
             return "\(readyBrowsers.count) browsers ready"
         }
-        if let firstNeedsExt = needsExtensionBrowsers.first {
-            return "\(firstNeedsExt.displayName) needs extension"
-        }
         if allowedBrowsers.count == 1 {
             return "Open \(allowedBrowsers[0].displayName) to use"
         }
-        if allowedBrowsers.count > 1 {
-            return "Open a browser to use"
-        }
-        if !installedBrowsers.isEmpty {
-            return "Permission required"
-        }
-        return "No supported browsers installed"
+        return "Open a browser to use"
     }
 
     public var summaryBadge: (text: String, color: Color) {
-        if !readyBrowsers.isEmpty {
-            return ("\(readyBrowsers.count) Ready", .green)
+        if !hasAnySelectedBrowser {
+            return ("Setup Needed", .orange)
+        }
+        if !needsPermissionBrowsers.isEmpty {
+            return ("Action Needed", .orange)
         }
         if !needsExtensionBrowsers.isEmpty {
             return ("Extension Needed", .orange)
         }
-        if !allowedBrowsers.isEmpty {
-            return ("\(allowedBrowsers.count) Allowed", .green)
+        if !readyBrowsers.isEmpty {
+            return ("\(readyBrowsers.count) Ready", .green)
         }
-        return ("Setup Needed", .orange)
+        return ("\(allowedBrowsers.count) Allowed", .green)
     }
 
     public var iconPreviewBrowsers: [SupportedBrowserStatus] {
-        let installed = installedBrowsers
-        if !installed.isEmpty {
-            return Array(installed.prefix(3))
+        if !selectedBrowsers.isEmpty {
+            return Array(selectedBrowsers.prefix(3))
+        }
+        if !installedBrowsers.isEmpty {
+            return Array(installedBrowsers.prefix(3))
         }
         return Array(browsers.prefix(2))
     }

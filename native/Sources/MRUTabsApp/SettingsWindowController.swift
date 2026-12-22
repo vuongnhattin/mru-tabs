@@ -272,6 +272,9 @@ private struct BrowsersPermissionsSheet: View {
                     BrowserPermissionModalRow(
                         browser: browser,
                         isRequesting: store.promptingBundleId == browser.bundleId,
+                        onToggleSelected: { selected in
+                            store.setBrowserSelected(browser.bundleId, selected: selected)
+                        },
                         onAllow: {
                             store.requestPermission(for: browser.bundleId)
                         },
@@ -328,6 +331,7 @@ private struct BrowsersPermissionsSheet: View {
 private struct BrowserPermissionModalRow: View {
     let browser: SupportedBrowserStatus
     let isRequesting: Bool
+    let onToggleSelected: (Bool) -> Void
     let onAllow: () -> Void
     let onInstallExtension: () -> Void
 
@@ -385,11 +389,28 @@ private struct BrowserPermissionModalRow: View {
                 .disabled(isRequesting)
                 .fixedSize()
 
+            case .disabled:
+                EmptyView()
+
             case .notInstalled:
                 Text("Not Installed")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .fixedSize()
+            }
+
+            if browser.isInstalled {
+                Toggle(
+                    "Enable \(browser.displayName)",
+                    isOn: Binding(
+                        get: { browser.isSelected },
+                        set: { onToggleSelected($0) }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .fixedSize()
             }
         }
         .padding(.horizontal, 12)
@@ -399,16 +420,16 @@ private struct BrowserPermissionModalRow: View {
     private var subtitle: String? {
         switch browser.setupState {
         case .ready:
-            return "Allowed · Extension connected"
+            return "Allowed · Connected"
         case .extensionNotConnected:
             return "Extension not connected"
         case .allowedNotRunning:
             return "Open browser to use"
         case .needsPermission:
             return browser.isExtensionConnected
-                ? "Permission required · Extension connected"
+                ? "Permission required · Connected"
                 : "Permission required"
-        case .notInstalled:
+        case .disabled, .notInstalled:
             return nil
         }
     }

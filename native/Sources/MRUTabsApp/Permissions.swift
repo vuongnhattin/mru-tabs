@@ -136,6 +136,7 @@ public enum BrowserSetupState: Equatable {
     case extensionNotConnected
     case allowedNotRunning
     case needsPermission
+    case disabled
     case notInstalled
 }
 
@@ -144,6 +145,7 @@ public struct SupportedBrowserStatus: Identifiable {
     public let displayName: String
     public let icon: NSImage?
     public let isInstalled: Bool
+    public let isSelected: Bool
     public let runningPid: pid_t?
     public let isPermissionGranted: Bool
     public let isExtensionConnected: Bool
@@ -154,6 +156,9 @@ public struct SupportedBrowserStatus: Identifiable {
     public var setupState: BrowserSetupState {
         if !isInstalled {
             return .notInstalled
+        }
+        if !isSelected {
+            return .disabled
         }
         if !isPermissionGranted {
             return .needsPermission
@@ -196,7 +201,18 @@ public enum BrowserCatalog {
         return "your browser"
     }
 
-    public static func collectStatuses(connectedBundleIds: Set<String>) -> [SupportedBrowserStatus] {
+    public static func installedBundleIds() -> [String] {
+        definitions.compactMap { entry in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry.bundleId) != nil
+                ? entry.bundleId
+                : nil
+        }
+    }
+
+    public static func collectStatuses(
+        connectedBundleIds: Set<String>,
+        selectedBundleIds: Set<String>
+    ) -> [SupportedBrowserStatus] {
         let runningByBundleId = Dictionary(
             NSWorkspace.shared.runningApplications.compactMap { app -> (String, pid_t)? in
                 guard let bid = app.bundleIdentifier else { return nil }
@@ -223,7 +239,8 @@ public enum BrowserCatalog {
             }
 
             let pid = runningByBundleId[entry.bundleId]
-            let isAllowed = isInstalled && Permissions.hasAccess(toBundleId: entry.bundleId)
+            let isSelected = isInstalled && selectedBundleIds.contains(entry.bundleId)
+            let isAllowed = isSelected && Permissions.hasAccess(toBundleId: entry.bundleId)
             let isConnected = isInstalled && connectedBundleIds.contains(entry.bundleId)
 
             items.append(SupportedBrowserStatus(
@@ -231,6 +248,7 @@ public enum BrowserCatalog {
                 displayName: entry.displayName,
                 icon: icon,
                 isInstalled: isInstalled,
+                isSelected: isSelected,
                 runningPid: pid,
                 isPermissionGranted: isAllowed,
                 isExtensionConnected: isConnected

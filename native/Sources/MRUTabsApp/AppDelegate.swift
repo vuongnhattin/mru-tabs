@@ -10,7 +10,7 @@ private let logger = Logger(subsystem: "com.mrutabs", category: "app")
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = AppSettings()
     private let registry = ClientRegistry()
-    private lazy var ipcServer = IPCServer(targetBundleIds: settings.targetBundleIds)
+    private lazy var ipcServer = IPCServer(targetBundleIds: Set(AppSettings.defaultTargetBundleIds))
     private var browserStatusStore: BrowserStatusStore!
     private var setupWindowController: SetupWindowController!
     private var settingsWindowController: SettingsWindowController!
@@ -64,6 +64,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             self?.overlayController.hide()
         }
 
+        seedInitialBrowserSelectionIfNeeded()
         setupUIControllers()
         setupMainMenu()
         setupStatusItem()
@@ -72,19 +73,36 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         setupEventTap()
 
         if !settings.hasCompletedFirstLaunch {
-            openSetupWindow(step: .permissions)
+            openSetupWindow(step: .chooseBrowsers)
+        }
+    }
+
+    private func seedInitialBrowserSelectionIfNeeded() {
+        guard !settings.hasConfiguredBrowsers else { return }
+        let installed = BrowserCatalog.installedBundleIds()
+        let alreadyGranted = installed.filter { Permissions.hasAccess(toBundleId: $0) }
+        if !alreadyGranted.isEmpty {
+            settings.selectedBrowserBundleIds = Set(alreadyGranted)
+        } else if !settings.hasCompletedFirstLaunch && installed.count == 1 {
+            settings.selectedBrowserBundleIds = Set(installed)
+        } else {
+            settings.selectedBrowserBundleIds = []
         }
     }
 
     @MainActor
     private func setupUIControllers() {
         let store = BrowserStatusStore(
+            settings: settings,
             getConnectedBundleIds: { [weak self] in
                 self?.registry.connectedBrowserBundleIds() ?? []
             },
             onPermissionsChanged: { [weak self] in
                 self?.tryStartEventTap()
                 self?.recheckAllClientPermissions()
+            },
+            onSelectionChanged: { [weak self] in
+                self?.handleBrowserSelectionChanged()
             }
         )
         self.browserStatusStore = store
@@ -244,10 +262,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         statusMenu.removeAllItems()
         browserStatusStore.refresh()
 
-        if !browserStatusStore.hasAnyAllowedBrowser {
+        if !browserStatusStore.hasAnySelectedBrowser {
             let setupAlertItem = NSMenuItem(
                 title: "Finish Setup…",
-                action: #selector(openSetupPermissions),
+                action: #selector(openSetupChooseBrowsers),
                 keyEquivalent: ""
             )
             setupAlertItem.target = self
@@ -257,7 +275,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             )
             statusMenu.addItem(setupAlertItem)
             statusMenu.addItem(.separator())
-        } else if !browserStatusStore.hasAnyReadyBrowser && !browserStatusStore.needsExtensionBrowsers.isEmpty {
+        } else if let firstNeedsPerm = browserStatusStore.needsPermissionBrowsers.first {
+            let title = browserStatusStore.needsPermissionBrowsers.count == 1
+                ? "Allow \(firstNeedsPerm.displayName)…"
+                : "Allow Selected Browsers…"
+            let permAlertItem = NSMenuItem(
+                title: title,
+                action: #selector(openSetupPermissions),
+                keyEquivalent: ""
+            )
+            permAlertItem.target = self
+            permAlertItem.image = NSImage(
+                systemSymbolName: "exclamationmark.triangle.fill",
+                accessibilityDescription: "Permission needed"
+            )
+            statusMenu.addItem(permAlertItem)
+            statusMenu.addItem(.separator())
+        } else if !browserStatusStore.needsExtensionBrowsers.isEmpty {
             let extAlertItem = NSMenuItem(
                 title: "Install Browser Extension…",
                 action: #selector(openSetupExtension),
@@ -276,7 +310,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         settingsItem.target = self
         statusMenu.addItem(settingsItem)
 
-        let setupGuideItem = NSMenuItem(title: "Setup Guide…", action: #selector(openSetupPermissions), keyEquivalent: "")
+        let setupGuideItem = NSMenuItem(title: "Setup Guide…", action: #selector(openSetupChooseBrowsers), keyEquivalent: "")
         setupGuideItem.target = self
         statusMenu.addItem(setupGuideItem)
         statusMenu.addItem(.separator())
@@ -341,6 +375,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     @MainActor
+    @objc private func openSetupChooseBrowsers() {
+        openSetupWindow(step: .chooseBrowsers)
+    }
+
+    @MainActor
     @objc private func openSetupPermissions() {
         openSetupWindow(step: .permissions)
     }
@@ -390,7 +429,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func runningTargetBrowserPid() -> pid_t? {
-        let targetIds = settings.targetBundleIds
+        let targetIds = settings.selectedBrowserBundleIds
+        guard !targetIds.isEmpty else { return nil }
         if let front = NSWorkspace.shared.frontmostApplication,
            let bid = front.bundleIdentifier,
            targetIds.contains(bid) {
@@ -404,9 +444,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             .processIdentifier
     }
 
+    private func handleBrowserSelectionChanged() {
+        let selectedIds = settings.selectedBrowserBundleIds
+        if let tap = eventTap, tap.isRunning, let pid = tap.currentTargetPid {
+            let currentBundleId = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+            if currentBundleId.map({ !selectedIds.contains($0) }) ?? true {
+                tap.stop()
+            }
+        }
+        updateFrontmost(app: NSWorkspace.shared.frontmostApplication)
+        if runningTargetBrowserPid() != nil {
+            tryStartEventTap()
+        }
+        recheckAllClientPermissions()
+    }
+
     private func updateFrontmost(app: NSRunningApplication?) {
         let bundleId = app?.bundleIdentifier ?? ""
-        let targetIds = settings.targetBundleIds
+        let targetIds = settings.selectedBrowserBundleIds
         let nowBrowser: FrontmostBrowser?
         if let app, targetIds.contains(bundleId) {
             nowBrowser = FrontmostBrowser(pid: app.processIdentifier, bundleId: bundleId)
@@ -642,18 +697,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
     }
 
-    private func isPermissionGranted(for client: ClientInfo) -> Bool {
+    private func resolvedBundleId(for client: ClientInfo) -> String? {
         if let bundleId = client.browserBundleId, !bundleId.isEmpty {
-            return Permissions.hasAccess(toBundleId: bundleId)
+            return bundleId
         }
-        if let pid = client.browserPid,
-           let bundleId = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier {
-            return Permissions.hasAccess(toBundleId: bundleId)
+        if let pid = client.browserPid {
+            return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
         }
-        if let frontBundleId = stateLock.withLock({ frontmostBrowser?.bundleId }) {
-            return Permissions.hasAccess(toBundleId: frontBundleId)
-        }
-        return false
+        return stateLock.withLock { frontmostBrowser?.bundleId }
     }
 
     private func permissionDeniedMessage(for browserBundleId: String?) -> String {
@@ -663,13 +714,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func sendPermissionStatus(to clientId: Int) {
         guard let client = registry.clientInfo(for: clientId) else { return }
-        let granted = isPermissionGranted(for: client)
-        let msg: String? = granted ? nil : permissionDeniedMessage(for: client.browserBundleId)
+        let bundleId = resolvedBundleId(for: client)
+        let isSelected = bundleId.map { settings.selectedBrowserBundleIds.contains($0) } ?? false
+
+        let granted: Bool
+        let msg: String?
+        if !isSelected {
+            let browserName = BrowserCatalog.displayName(forBundleId: bundleId)
+            granted = false
+            msg = "Enable \(browserName) in \(MRUTabsConstants.appDisplayName) Settings."
+        } else if let bundleId, Permissions.hasAccess(toBundleId: bundleId) {
+            granted = true
+            msg = nil
+        } else {
+            granted = false
+            msg = permissionDeniedMessage(for: bundleId)
+        }
+
         ipcServer.send(.permissionStatus(granted: granted, message: msg), to: clientId)
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if granted {
+            if granted || !isSelected {
                 self.ungrantedClientIds.remove(clientId)
                 if self.ungrantedClientIds.isEmpty {
                     self.stopPermissionRetryTimer()

@@ -55,10 +55,11 @@ open /Applications/MRUTabs.app
 
 > **Note:** `xattr -cr` clears the macOS Gatekeeper quarantine attribute so macOS won't block the app on first launch (the release binary is not notarized with an Apple Developer ID).
 
-Then follow the 2-step Setup window:
+Then follow the Setup window:
 
-1. **Allow Browser Control:** Allow Brave or Chrome (**Always**).
-2. **Install Extension:** Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj).
+1. **Choose Browsers:** Select Brave and/or Chrome.
+2. **Allow Browser Control:** Allow your selected browsers (**Always**).
+3. **Install Extension:** Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj).
 
 ## Uninstall
 
@@ -104,7 +105,7 @@ Per-app browser control (*System & App Protection Override* on macOS 27.3+) is t
 
 Then in the Setup window:
 
-1. Allow Brave or Chrome (**Always**).
+1. Select Brave and/or Chrome and allow control (**Always**).
 2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** `extension/`.
 
 ### Code signing note

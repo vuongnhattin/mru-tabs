@@ -2,9 +2,10 @@ import AppKit
 import MRUTabsShared
 import SwiftUI
 
-public enum SetupStep: Int {
-    case permissions = 1
-    case extensionInstall = 2
+public enum SetupStep: Int, CaseIterable {
+    case chooseBrowsers = 1
+    case permissions = 2
+    case extensionInstall = 3
 }
 
 @MainActor
@@ -17,7 +18,7 @@ private final class SetupViewModel: ObservableObject {
     private let onComplete: () -> Void
 
     init(
-        initialStep: SetupStep = .permissions,
+        initialStep: SetupStep = .chooseBrowsers,
         store: BrowserStatusStore,
         settings: AppSettings,
         onComplete: @escaping () -> Void
@@ -60,6 +61,8 @@ private struct SetupView: View {
 
             Group {
                 switch viewModel.step {
+                case .chooseBrowsers:
+                    chooseBrowsersStepContent
                 case .permissions:
                     permissionsStepContent
                 case .extensionInstall:
@@ -81,7 +84,7 @@ private struct SetupView: View {
     private var stepHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("Step \(viewModel.step.rawValue) of 2")
+                Text("Step \(viewModel.step.rawValue) of \(SetupStep.allCases.count)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .fixedSize()
@@ -89,12 +92,11 @@ private struct SetupView: View {
                 Spacer()
 
                 HStack(spacing: 6) {
-                    Capsule()
-                        .fill(Color.accentColor)
-                        .frame(width: 28, height: 4)
-                    Capsule()
-                        .fill(viewModel.step == .extensionInstall ? Color.accentColor : Color.primary.opacity(0.14))
-                        .frame(width: 28, height: 4)
+                    ForEach(SetupStep.allCases, id: \.rawValue) { step in
+                        Capsule()
+                            .fill(step.rawValue <= viewModel.step.rawValue ? Color.accentColor : Color.primary.opacity(0.14))
+                            .frame(width: 24, height: 4)
+                    }
                 }
             }
 
@@ -103,7 +105,7 @@ private struct SetupView: View {
                     .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(viewModel.step == .permissions ? "Allow Browser Control" : "Install Browser Extension")
+                    Text(stepTitle)
                         .font(.title3.weight(.semibold))
                         .fixedSize()
 
@@ -116,20 +118,40 @@ private struct SetupView: View {
         }
     }
 
+    private var stepTitle: String {
+        switch viewModel.step {
+        case .chooseBrowsers:
+            return "Choose Browsers"
+        case .permissions:
+            return "Allow Browser Control"
+        case .extensionInstall:
+            return "Install Browser Extension"
+        }
+    }
+
     @ViewBuilder
     private var stepIcon: some View {
-        if viewModel.step == .permissions {
+        switch viewModel.step {
+        case .chooseBrowsers:
             if let appIcon = NSApp.applicationIconImage {
                 Image(nsImage: appIcon)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
             } else {
-                Image(systemName: "hand.raised.app.fill")
-                    .font(.system(size: 28))
+                Image(systemName: "globe")
+                    .font(.system(size: 26))
                     .foregroundStyle(Color.accentColor)
             }
-        } else {
+        case .permissions:
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.14))
+                Image(systemName: "hand.raised.app.fill")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+        case .extensionInstall:
             ZStack {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(Color.accentColor.opacity(0.14))
@@ -142,20 +164,40 @@ private struct SetupView: View {
 
     private var stepSubtitle: String {
         switch viewModel.step {
+        case .chooseBrowsers:
+            return "Select which browsers to use with \(MRUTabsConstants.appDisplayName)."
         case .permissions:
-            return "Allow Ctrl+Tab switching in your browser. Choose \"Always\" when prompted."
+            return "Allow Ctrl+Tab switching. Choose \"Always\" when prompted."
         case .extensionInstall:
             if Permissions.isDeveloperBuild {
-                return "Load the unpacked extension in your browser."
+                return "Load the unpacked extension in your selected browsers."
             }
-            return "Install the extension so \(MRUTabsConstants.appDisplayName) can switch tabs."
+            return "Install the extension in your selected browsers."
+        }
+    }
+
+    private var chooseBrowsersStepContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SettingsCardContainer {
+                ForEach(Array(store.browsers.enumerated()), id: \.element.id) { index, browser in
+                    SetupBrowserChoiceRow(
+                        browser: browser,
+                        onToggle: {
+                            store.toggleBrowserSelected(browser.bundleId)
+                        }
+                    )
+                    if index < store.browsers.count - 1 {
+                        Divider()
+                    }
+                }
+            }
         }
     }
 
     private var permissionsStepContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             SettingsCardContainer {
-                ForEach(Array(store.browsers.enumerated()), id: \.element.id) { index, browser in
+                ForEach(Array(store.selectedBrowsers.enumerated()), id: \.element.id) { index, browser in
                     SetupPermissionRow(
                         browser: browser,
                         isRequesting: store.promptingBundleId == browser.bundleId,
@@ -163,7 +205,7 @@ private struct SetupView: View {
                             store.requestPermission(for: browser.bundleId)
                         }
                     )
-                    if index < store.browsers.count - 1 {
+                    if index < store.selectedBrowsers.count - 1 {
                         Divider()
                     }
                 }
@@ -213,30 +255,17 @@ private struct SetupView: View {
         return "Privacy & Security → System & App Protection Override → set browser to \"Always\"."
     }
 
-    private var extensionStepBrowsers: [SupportedBrowserStatus] {
-        // Show allowed browsers first, then other installed browsers, then uninstalled core browsers.
-        store.browsers.sorted { lhs, rhs in
-            if lhs.isInstalled != rhs.isInstalled {
-                return lhs.isInstalled && !rhs.isInstalled
-            }
-            if lhs.isPermissionGranted != rhs.isPermissionGranted {
-                return lhs.isPermissionGranted && !rhs.isPermissionGranted
-            }
-            return false
-        }
-    }
-
     private var extensionStepContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             SettingsCardContainer {
-                ForEach(Array(extensionStepBrowsers.enumerated()), id: \.element.id) { index, browser in
+                ForEach(Array(store.selectedBrowsers.enumerated()), id: \.element.id) { index, browser in
                     SetupExtensionRow(
                         browser: browser,
                         onInstall: {
                             store.openExtensionInstall(for: browser.bundleId)
                         }
                     )
-                    if index < extensionStepBrowsers.count - 1 {
+                    if index < store.selectedBrowsers.count - 1 {
                         Divider()
                     }
                 }
@@ -271,7 +300,7 @@ private struct SetupView: View {
     private var footerBar: some View {
         HStack(spacing: 12) {
             switch viewModel.step {
-            case .permissions:
+            case .chooseBrowsers:
                 Button("Skip") {
                     viewModel.finishSetup()
                 }
@@ -280,7 +309,24 @@ private struct SetupView: View {
 
                 Spacer()
 
-                if store.hasAnyAllowedBrowser {
+                Button("Continue") {
+                    viewModel.step = .permissions
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!store.hasAnySelectedBrowser)
+                .fixedSize()
+
+            case .permissions:
+                Button("Back") {
+                    viewModel.step = .chooseBrowsers
+                }
+                .buttonStyle(.bordered)
+                .fixedSize()
+
+                Spacer()
+
+                if store.allSelectedBrowsersAllowed {
                     Button("Continue") {
                         viewModel.step = .extensionInstall
                     }
@@ -326,13 +372,31 @@ private struct SetupView: View {
     }
 }
 
-private struct SetupPermissionRow: View {
+private struct SetupBrowserChoiceRow: View {
     let browser: SupportedBrowserStatus
-    let isRequesting: Bool
-    let onAllow: () -> Void
+    let onToggle: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 12) {
+            if browser.isInstalled {
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { browser.isSelected },
+                        set: { _ in onToggle() }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.checkbox)
+                .fixedSize()
+            } else {
+                Image(systemName: "square")
+                    .font(.body)
+                    .foregroundStyle(.quaternary)
+                    .frame(width: 14)
+            }
+
             BrowserIconView(browser: browser, size: 26)
 
             Text(browser.displayName)
@@ -347,7 +411,38 @@ private struct SetupPermissionRow: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .fixedSize()
-            } else if browser.isPermissionGranted {
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(browser.isInstalled && isHovered ? Color.primary.opacity(0.035) : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard browser.isInstalled else { return }
+            onToggle()
+        }
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}
+
+private struct SetupPermissionRow: View {
+    let browser: SupportedBrowserStatus
+    let isRequesting: Bool
+    let onAllow: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            BrowserIconView(browser: browser, size: 26)
+
+            Text(browser.displayName)
+                .font(.body.weight(.medium))
+                .fixedSize()
+
+            Spacer(minLength: 10)
+
+            if browser.isPermissionGranted {
                 Label("Allowed", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
@@ -382,11 +477,10 @@ private struct SetupExtensionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(browser.displayName)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(browser.isInstalled ? .primary : .secondary)
                     .fixedSize()
 
-                if let subtitle {
-                    Text(subtitle)
+                if !browser.isPermissionGranted {
+                    Text("Allow in Step 2 first")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -395,12 +489,7 @@ private struct SetupExtensionRow: View {
 
             Spacer(minLength: 10)
 
-            if !browser.isInstalled {
-                Text("Not Installed")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
-            } else if browser.isExtensionConnected {
+            if browser.isExtensionConnected {
                 Label("Connected", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.green)
@@ -423,14 +512,6 @@ private struct SetupExtensionRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-    }
-
-    private var subtitle: String? {
-        guard browser.isInstalled else { return nil }
-        if !browser.isPermissionGranted {
-            return "Allow in Step 1 first"
-        }
-        return nil
     }
 }
 
@@ -460,12 +541,16 @@ public final class SetupWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
-    public func show(step: SetupStep = .permissions) {
+    public func show(step: SetupStep = .chooseBrowsers) {
         NSApp.setActivationPolicy(.regular)
         store.refresh()
 
+        let resolvedStep: SetupStep = (step != .chooseBrowsers && !store.hasAnySelectedBrowser)
+            ? .chooseBrowsers
+            : step
+
         if let window, let viewModel {
-            viewModel.step = step
+            viewModel.step = resolvedStep
             viewModel.refresh()
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -474,7 +559,7 @@ public final class SetupWindowController: NSObject, NSWindowDelegate {
         }
 
         let vm = SetupViewModel(
-            initialStep: step,
+            initialStep: resolvedStep,
             store: store,
             settings: settings,
             onComplete: { [weak self] in
