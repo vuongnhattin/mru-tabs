@@ -26,8 +26,8 @@
 
 - **Fast tap & hold to browse:** Tap `Ctrl+Tab` to jump to the previous tab without flashing the overlay; hold `Ctrl` (>100 ms) to browse the MRU list with favicons, titles, and domains.
 - **Full navigation:** `Shift`, `↑`, or `Ctrl+Shift+Tab` to step backward; `Esc` (or any other key) to cancel; click any row to switch.
-- **Zero-focus-stealing overlay:** Non-activating `NSPanel` keeps browser focus and cursor state intact, including in fullscreen Spaces and `brave://` / `chrome://` pages.
-- **Multi-window, multi-profile, multi-browser:** Routes automatically to whichever Brave or Chrome profile is currently focused.
+- **Zero-focus-stealing overlay:** Keeps browser focus and cursor state intact, including in fullscreen Spaces and internal browser pages.
+- **Multi-window, multi-profile, multi-browser:** Routes automatically to whichever supported browser and profile is currently focused.
 - **Fail-open:** Passes `Ctrl+Tab` through untouched when the browser isn't frontmost, disconnected, or missing permission.
 
 ## Install
