@@ -143,7 +143,7 @@ private struct SetupView: View {
     private var stepSubtitle: String {
         switch viewModel.step {
         case .permissions:
-            return "Allow \(MRUTabsConstants.appDisplayName) to intercept Ctrl+Tab in your browser. Choose \"At Any Time\" when macOS asks."
+            return "Allow \(MRUTabsConstants.appDisplayName) to intercept Ctrl+Tab in your browser. Choose \"Always\" when macOS asks."
         case .extensionInstall:
             if Permissions.isDeveloperBuild {
                 return "Load the unpacked developer extension in your browser so \(MRUTabsConstants.appDisplayName) can read and switch tabs locally."
@@ -212,9 +212,9 @@ private struct SetupView: View {
 
     private var permissionGuidanceText: String {
         if let browserName = store.suppressedPromptBrowserName {
-            return "macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"At Any Time\")."
+            return "macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"Always\")."
         }
-        return "Didn't see a prompt or chose Ask First? Open Privacy & Security → System & App Protection Override and allow your browser (\"At Any Time\")."
+        return "Didn't see a prompt or chose Ask First? Open Privacy & Security → System & App Protection Override and allow your browser (\"Always\")."
     }
 
     private var extensionStepBrowsers: [SupportedBrowserStatus] {

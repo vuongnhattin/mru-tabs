@@ -61,7 +61,7 @@ public enum Permissions {
     }
 
     /// Opens System Settings → Privacy & Security so users can manage
-    /// System & App Protection Override (e.g. switch Ask First → At Any Time).
+    /// System & App Protection Override (e.g. switch Ask First → Always).
     public static func openPrivacySecuritySettings() {
         let primary = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
         if let url = URL(string: primary), NSWorkspace.shared.open(url) {

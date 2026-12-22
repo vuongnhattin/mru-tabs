@@ -57,7 +57,7 @@ open /Applications/MRUTabs.app
 
 Then follow the 2-step setup window on first launch:
 
-1. **Allow Browser Control:** Click **Allow** next to Brave Browser or Google Chrome (when prompted by macOS 27.3, choose **At Any Time**). You can also manage this anytime in *System Settings → Privacy & Security → System & App Protection Override*.
+1. **Allow Browser Control:** Click **Allow** next to Brave Browser or Google Chrome (when prompted by macOS 27.3, choose **Always**). You can also manage this anytime in *System Settings → Privacy & Security → System & App Protection Override*.
 2. **Install Browser Extension:** Click **Install Extension** to install the companion extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj) (works in both Brave and Google Chrome).
 3. *(Recommended for Brave)* In `brave://settings`, search *"recently used"* and enable **"Cycle through the most recently used tabs with Ctrl-Tab"** so fail-open fallback also uses MRU order.
 
@@ -105,7 +105,7 @@ Per-app browser control (*System & App Protection Override* on macOS 27.3+) is t
 
 Then complete the 2-step setup window:
 
-1. Click **Allow** next to Brave Browser or Google Chrome to grant macOS 27.3 per-app control (*System & App Protection Override*, choose **At Any Time**).
+1. Click **Allow** next to Brave Browser or Google Chrome to grant macOS 27.3 per-app control (*System & App Protection Override*, choose **Always**).
 2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
 
 ### Code signing note

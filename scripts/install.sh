@@ -119,7 +119,7 @@ Installation complete!
 
 Next steps (macOS 27.3+):
 1. Follow the 2-step Setup window (or menu bar -> Setup Guide...) to allow
-   $DISPLAY_NAME ($BUNDLE_ID) to control Brave / Chrome ("At Any Time").
+   $DISPLAY_NAME ($BUNDLE_ID) to control Brave / Chrome ("Always").
    You can also manage this in System Settings -> Privacy & Security ->
    System & App Protection Override.
 2. Load the extension in your browser:

@@ -291,7 +291,7 @@ private struct BrowsersPermissionsSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
 
-                    Text("macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"At Any Time\").")
+                    Text("macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"Always\").")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -303,7 +303,7 @@ private struct BrowsersPermissionsSheet: View {
             }
 
             HStack(spacing: 10) {
-                Text("Choose \"At Any Time\" when prompted.")
+                Text("Choose \"Always\" when prompted.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
