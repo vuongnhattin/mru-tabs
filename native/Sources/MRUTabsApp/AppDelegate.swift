@@ -12,8 +12,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let registry = ClientRegistry()
     private lazy var ipcServer = IPCServer(targetBundleIds: Set(AppSettings.defaultTargetBundleIds))
     private var browserStatusStore: BrowserStatusStore!
+    private var updateChecker: UpdateChecker!
     private var setupWindowController: SetupWindowController!
     private var settingsWindowController: SettingsWindowController!
+    private var updateWindowController: UpdateWindowController!
     private let hotKeySuppressor = SymbolicHotKeySuppressor()
 
     private struct FrontmostBrowser: Equatable {
@@ -71,6 +73,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         setupFrontmostTracking()
         setupIPC()
         setupEventTap()
+        updateChecker.startAutomaticChecks()
 
         if !settings.hasCompletedFirstLaunch {
             openSetupWindow(step: .chooseBrowsers)
@@ -107,6 +110,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         )
         self.browserStatusStore = store
 
+        let checker = UpdateChecker(settings: settings)
+        self.updateChecker = checker
+
+        self.updateWindowController = UpdateWindowController(
+            onDidClose: { [weak self] in
+                self?.updateActivationPolicyIfNoWindowsVisible()
+            }
+        )
+
+        checker.onStateChanged = { [weak self] in
+            self?.updateStatusItemIcon()
+        }
+        checker.onAutomaticUpdateFound = { [weak self] release in
+            guard let self else { return }
+            guard self.setupWindowController?.isVisible != true else { return }
+            let isSessionActive = self.stateLock.withLock { self.session.isActive }
+            guard !isSessionActive else { return }
+            self.showUpdateWindow(for: release)
+        }
+
         self.setupWindowController = SetupWindowController(
             store: store,
             settings: settings,
@@ -118,12 +141,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         self.settingsWindowController = SettingsWindowController(
             settings: settings,
             store: store,
+            updateChecker: checker,
             onOverlayDelayChanged: { [weak self] ms in
                 guard let self else { return }
                 let seconds = TimeInterval(ms) / 1000.0
                 self.stateLock.withLock {
                     self.session.overlayDelay = seconds
                 }
+            },
+            onShowUpdate: { [weak self] release in
+                self?.showUpdateWindow(for: release)
             },
             onDidClose: { [weak self] in
                 self?.updateActivationPolicyIfNoWindowsVisible()
@@ -135,6 +162,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func updateActivationPolicyIfNoWindowsVisible() {
         let hasVisible = (setupWindowController?.isVisible == true)
             || (settingsWindowController?.isVisible == true)
+            || (updateWindowController?.isVisible == true)
         if !hasVisible {
             NSApp.setActivationPolicy(.accessory)
         }
@@ -167,6 +195,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func applicationWillTerminate(_ notification: Notification) {
         hotKeySuppressor.restore()
+        updateChecker?.stopAutomaticChecks()
         accessibilityRetryTimer?.invalidate()
         stopPermissionRetryTimer()
         stopWatchdog()
@@ -193,6 +222,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdatesManually), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit \(MRUTabsConstants.appDisplayName)", action: #selector(quitApp), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
@@ -219,7 +249,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         NSApp.mainMenu = mainMenu
     }
 
-    private func makeMenuBarIcon() -> NSImage {
+    private func makeMenuBarIcon(hasUpdateBadge: Bool = false) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { _ in
             let bars: [(y: CGFloat, width: CGFloat, height: CGFloat, alpha: CGFloat)] = [
@@ -237,20 +267,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 NSColor.black.withAlphaComponent(bar.alpha).setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 0.9, yRadius: 0.9).fill()
             }
+            if hasUpdateBadge {
+                let dotRect = NSRect(x: 13.4, y: 13.4, width: 4.2, height: 4.2)
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: dotRect).fill()
+            }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = MRUTabsConstants.appDisplayName
+        image.accessibilityDescription = hasUpdateBadge
+            ? "\(MRUTabsConstants.appDisplayName) (Update available)"
+            : MRUTabsConstants.appDisplayName
         return image
     }
 
+    @MainActor
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        if let button = statusItem.button {
-            button.image = makeMenuBarIcon()
-        }
+        updateStatusItemIcon()
         statusMenu.delegate = self
         statusItem.menu = statusMenu
+    }
+
+    @MainActor
+    private func updateStatusItemIcon() {
+        guard let button = statusItem?.button else { return }
+        let hasBadge = updateChecker?.hasUnacknowledgedUpdate ?? false
+        button.image = makeMenuBarIcon(hasUpdateBadge: hasBadge)
     }
 
     public func menuWillOpen(_ menu: NSMenu) {
@@ -261,6 +304,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func rebuildMenu() {
         statusMenu.removeAllItems()
         browserStatusStore.refresh()
+
+        if let release = updateChecker?.availableRelease {
+            let updateItem = NSMenuItem(
+                title: "Update Available (v\(release.version.description))…",
+                action: #selector(openAvailableUpdate),
+                keyEquivalent: ""
+            )
+            updateItem.target = self
+            updateItem.image = NSImage(
+                systemSymbolName: "arrow.down.circle.fill",
+                accessibilityDescription: "Update available"
+            )
+            statusMenu.addItem(updateItem)
+            statusMenu.addItem(.separator())
+        }
 
         if !browserStatusStore.hasAnySelectedBrowser {
             let setupAlertItem = NSMenuItem(
@@ -313,6 +371,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let setupGuideItem = NSMenuItem(title: "Setup Guide…", action: #selector(openSetupChooseBrowsers), keyEquivalent: "")
         setupGuideItem.target = self
         statusMenu.addItem(setupGuideItem)
+
+        let isCheckingUpdates = updateChecker?.isChecking ?? false
+        let checkUpdatesItem = NSMenuItem(
+            title: isCheckingUpdates ? "Checking for Updates…" : "Check for Updates…",
+            action: isCheckingUpdates ? nil : #selector(checkForUpdatesManually),
+            keyEquivalent: ""
+        )
+        checkUpdatesItem.target = self
+        statusMenu.addItem(checkUpdatesItem)
         statusMenu.addItem(.separator())
 
         // Overlay Delay submenu
@@ -392,6 +459,73 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     @MainActor
     private func openSetupWindow(step: SetupStep) {
         setupWindowController.show(step: step)
+    }
+
+    @MainActor
+    private func showUpdateWindow(for release: AppRelease) {
+        updateChecker.markNotified(release.version)
+        updateWindowController.show(
+            release: release,
+            currentVersion: updateChecker.currentVersion,
+            onSkip: { [weak self] in
+                self?.updateChecker.skipVersion(release.version)
+            }
+        )
+    }
+
+    @MainActor
+    @objc private func openAvailableUpdate() {
+        guard let release = updateChecker?.availableRelease else {
+            checkForUpdatesManually()
+            return
+        }
+        showUpdateWindow(for: release)
+    }
+
+    @MainActor
+    @objc private func checkForUpdatesManually() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await self.updateChecker.checkForUpdates(userInitiated: true)
+            switch outcome {
+            case let .updateAvailable(release):
+                self.showUpdateWindow(for: release)
+            case .upToDate:
+                self.showUpToDateAlert()
+            case let .failed(message):
+                self.showUpdateErrorAlert(message: message)
+            }
+        }
+    }
+
+    @MainActor
+    private func showUpToDateAlert() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "You're up to date!"
+        alert.informativeText = "\(MRUTabsConstants.appDisplayName) \(updateChecker.currentVersion) is currently the newest version available."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+        updateActivationPolicyIfNoWindowsVisible()
+    }
+
+    @MainActor
+    private func showUpdateErrorAlert(message: String) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Unable to Check for Updates"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Open Releases Page")
+        let response = alert.runModal()
+        if response == .alertSecondButtonReturn {
+            NSWorkspace.shared.open(GitHubReleaseParser.releasesPageURL)
+        }
+        updateActivationPolicyIfNoWindowsVisible()
     }
 
     @objc private func selectOverlayDelay(_ sender: NSMenuItem) {

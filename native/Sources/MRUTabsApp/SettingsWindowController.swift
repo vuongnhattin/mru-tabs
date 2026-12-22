@@ -1,4 +1,5 @@
 import AppKit
+import MRUTabsCore
 import MRUTabsShared
 import SwiftUI
 
@@ -11,6 +12,7 @@ private final class SettingsViewModel: ObservableObject {
     @Published var customDelayText: String
     @Published var focusCustomDelayRequestId: UUID?
     @Published var launchAtLogin: Bool
+    @Published var automaticallyChecksForUpdates: Bool
 
     let store: BrowserStatusStore
     private let settings: AppSettings
@@ -33,6 +35,7 @@ private final class SettingsViewModel: ObservableObject {
         self.isCustomDelay = !AppSettings.overlayDelayOptionsMs.contains(initialDelay)
         self.customDelayText = String(initialDelay)
         self.launchAtLogin = settings.launchAtLogin
+        self.automaticallyChecksForUpdates = settings.automaticallyChecksForUpdates
         refreshStatus()
     }
 
@@ -46,6 +49,7 @@ private final class SettingsViewModel: ObservableObject {
             customDelayText = String(latestDelay)
         }
         launchAtLogin = settings.launchAtLogin
+        automaticallyChecksForUpdates = settings.automaticallyChecksForUpdates
     }
 
     func selectDelayOption(_ tag: Int) {
@@ -89,11 +93,18 @@ private final class SettingsViewModel: ObservableObject {
         settings.launchAtLogin = enabled
         launchAtLogin = settings.launchAtLogin
     }
+
+    func updateAutomaticallyChecksForUpdates(_ enabled: Bool) {
+        settings.automaticallyChecksForUpdates = enabled
+        automaticallyChecksForUpdates = enabled
+    }
 }
 
 private struct SettingsView: View {
     @ObservedObject var viewModel: SettingsViewModel
     @ObservedObject var store: BrowserStatusStore
+    @ObservedObject var updateChecker: UpdateChecker
+    let onShowUpdate: (AppRelease) -> Void
     @State private var showingBrowsersSheet = false
     @State private var isBrowsersRowHovered = false
 
@@ -240,11 +251,93 @@ private struct SettingsView: View {
                     .padding(.vertical, 8)
                 }
             }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Updates")
+                    .font(.headline)
+
+                SettingsCardContainer {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Version \(updateChecker.currentVersion)")
+                                .font(.body)
+                                .fixedSize()
+
+                            Text(updateStatusSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if let release = updateChecker.availableRelease {
+                            StatusPillView(text: "v\(release.version.description)", color: .blue)
+
+                            Button("View Update…") {
+                                onShowUpdate(release)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .fixedSize()
+                        } else {
+                            Button(updateChecker.isChecking ? "Checking…" : "Check Now") {
+                                Task {
+                                    await updateChecker.checkForUpdates(userInitiated: true)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(updateChecker.isChecking)
+                            .fixedSize()
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+
+                    Divider()
+
+                    HStack {
+                        Text("Check for Updates Automatically")
+                            .font(.body)
+                            .fixedSize()
+                        Spacer()
+                        Toggle(
+                            "Check for Updates Automatically",
+                            isOn: Binding(
+                                get: { viewModel.automaticallyChecksForUpdates },
+                                set: { viewModel.updateAutomaticallyChecksForUpdates($0) }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+            }
         }
         .padding(20)
         .frame(width: 470)
         .sheet(isPresented: $showingBrowsersSheet) {
             BrowsersPermissionsSheet(store: store)
+        }
+    }
+
+    private var updateStatusSubtitle: String {
+        switch updateChecker.state {
+        case .idle:
+            return "Checks GitHub Releases for new versions"
+        case .checking:
+            return "Checking for updates…"
+        case .upToDate:
+            return "You're up to date"
+        case let .updateAvailable(release):
+            return "Version \(release.version.description) is available"
+        case let .failed(message):
+            return message
         }
     }
 }
@@ -437,7 +530,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private let settings: AppSettings
     private let store: BrowserStatusStore
+    private let updateChecker: UpdateChecker
     private let onOverlayDelayChanged: (Int) -> Void
+    private let onShowUpdate: (AppRelease) -> Void
     private let onDidClose: () -> Void
 
     public var isVisible: Bool {
@@ -447,12 +542,16 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     public init(
         settings: AppSettings,
         store: BrowserStatusStore,
+        updateChecker: UpdateChecker,
         onOverlayDelayChanged: @escaping (Int) -> Void,
+        onShowUpdate: @escaping (AppRelease) -> Void,
         onDidClose: @escaping () -> Void = {}
     ) {
         self.settings = settings
         self.store = store
+        self.updateChecker = updateChecker
         self.onOverlayDelayChanged = onOverlayDelayChanged
+        self.onShowUpdate = onShowUpdate
         self.onDidClose = onDidClose
         super.init()
     }
@@ -480,7 +579,14 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         self.viewModel = vm
 
-        let hosting = NSHostingController(rootView: SettingsView(viewModel: vm, store: store))
+        let hosting = NSHostingController(
+            rootView: SettingsView(
+                viewModel: vm,
+                store: store,
+                updateChecker: updateChecker,
+                onShowUpdate: onShowUpdate
+            )
+        )
         hosting.sizingOptions = [.preferredContentSize]
         let win = NSWindow(contentViewController: hosting)
         win.title = "\(MRUTabsConstants.appDisplayName) Settings"

@@ -48,7 +48,7 @@ brew uninstall --cask mru-tabs
 
 ## Privacy
 
-Runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix socket—no network requests, accounts, or telemetry.
+Tab metadata and favicons stay strictly local on your Mac between the browser extension and `MRUTabs.app` over a local Unix socket—no accounts, tracking, or telemetry. `MRUTabs.app` periodically queries GitHub Releases to notify you when a new app version is available (can be turned off in Settings).
 
 ## Build it yourself
 

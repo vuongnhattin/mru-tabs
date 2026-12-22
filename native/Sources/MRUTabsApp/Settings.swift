@@ -28,6 +28,10 @@ public final class AppSettings {
         static let targetBundleIds = "targetBundleIds"
         static let selectedBrowserBundleIds = "selectedBrowserBundleIds"
         static let hasCompletedFirstLaunch = "hasCompletedFirstLaunch"
+        static let automaticallyChecksForUpdates = "automaticallyChecksForUpdates"
+        static let skippedUpdateVersion = "skippedUpdateVersion"
+        static let lastNotifiedUpdateVersion = "lastNotifiedUpdateVersion"
+        static let lastUpdateCheckDate = "lastUpdateCheckDate"
     }
 
     private let defaults: UserDefaults
@@ -96,6 +100,45 @@ public final class AppSettings {
         }
         set {
             defaults.set(newValue, forKey: Keys.hasCompletedFirstLaunch)
+        }
+    }
+
+    public var automaticallyChecksForUpdates: Bool {
+        get {
+            if defaults.object(forKey: Keys.automaticallyChecksForUpdates) == nil {
+                return true
+            }
+            return defaults.bool(forKey: Keys.automaticallyChecksForUpdates)
+        }
+        set {
+            defaults.set(newValue, forKey: Keys.automaticallyChecksForUpdates)
+        }
+    }
+
+    public var skippedUpdateVersion: String? {
+        get {
+            defaults.string(forKey: Keys.skippedUpdateVersion)
+        }
+        set {
+            defaults.set(newValue, forKey: Keys.skippedUpdateVersion)
+        }
+    }
+
+    public var lastNotifiedUpdateVersion: String? {
+        get {
+            defaults.string(forKey: Keys.lastNotifiedUpdateVersion)
+        }
+        set {
+            defaults.set(newValue, forKey: Keys.lastNotifiedUpdateVersion)
+        }
+    }
+
+    public var lastUpdateCheckDate: Date? {
+        get {
+            defaults.object(forKey: Keys.lastUpdateCheckDate) as? Date
+        }
+        set {
+            defaults.set(newValue, forKey: Keys.lastUpdateCheckDate)
         }
     }
 

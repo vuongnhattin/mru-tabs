@@ -1,6 +1,6 @@
 # Privacy Policy for MRU Tabs
 
-Last updated: 2026-12-17
+Last updated: 2026-12-22
 
 ## Overview
 
@@ -15,7 +15,8 @@ To provide `Ctrl+Tab` Most-Recently-Used (MRU) tab switching, the extension proc
 
 ## No Off-Device Transmission or Third Parties
 
-- **No network requests:** The extension makes zero external network requests.
+- **No extension network requests:** The browser extension makes zero external network requests.
+- **Optional app update checks:** The macOS companion app (`MRUTabs.app`) periodically fetches the latest release metadata from GitHub Releases (`api.github.com/repos/vuongnhattin/mru-tabs/releases/latest`) to notify you when a newer version is available. This sends no browsing data or personal identifiers and can be disabled in Settings.
 - **Local IPC only:** Tab metadata and favicons travel solely between the browser extension and `MRUTabs.app` on your machine via Chrome Native Messaging (`com.mrutabs.relay`) and a local Unix domain socket.
 - **No analytics, ads, or third-party services:** MRU Tabs contains no telemetry, tracking, cookies, or third-party SDKs.
 
