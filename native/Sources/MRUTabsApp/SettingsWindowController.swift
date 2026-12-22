@@ -305,14 +305,7 @@ private struct BrowsersPermissionsSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
-            HStack(spacing: 10) {
-                if store.suppressedPromptBrowserName == nil {
-                    Text("Choose \"Always\" when prompted.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
+            HStack {
                 Spacer()
 
                 Button("Open Privacy & Security…") {

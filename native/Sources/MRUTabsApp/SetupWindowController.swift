@@ -167,7 +167,7 @@ private struct SetupView: View {
         case .chooseBrowsers:
             return "Select which browsers to use with \(MRUTabsConstants.appDisplayName)."
         case .permissions:
-            return "Allow Ctrl+Tab switching. Choose \"Always\" when prompted."
+            return "Allow Ctrl+Tab switching."
         case .extensionInstall:
             if Permissions.isDeveloperBuild {
                 return "Load the unpacked extension in your selected browsers."
