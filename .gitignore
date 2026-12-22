@@ -1,4 +1,5 @@
 # Secrets & local key material
+.extension-key.pem
 extension/key.pem
 extension/.extension-id
 

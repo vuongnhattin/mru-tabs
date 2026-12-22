@@ -71,7 +71,7 @@ This document records the real issues encountered while building and running **M
 - **Root Cause:**
   - Unpacked extension was loaded in Brave before `./scripts/install.sh` created `~/Applications/MRUTabs.app` and `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.mrutabs.relay.json` (or `allowed_origins` Extension ID did not match `extension/.extension-id`).
 - **Fix:**
-  - Always run `./scripts/install.sh` (which generates `extension/key.pem` & `extension/.extension-id` if missing, installs `~/Applications/MRUTabs.app`, writes the native messaging host manifest with absolute `path` and trailing `/` in `allowed_origins`, and launches the app).
+  - Always run `./scripts/install.sh` (which generates `.extension-key.pem` & `extension/.extension-id` if missing, installs `~/Applications/MRUTabs.app`, writes the native messaging host manifest with absolute `path` and trailing `/` in `allowed_origins`, and launches the app).
   - Then click **Reconnect** in the extension popup.
 
 ---

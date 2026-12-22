@@ -3,13 +3,19 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXT_DIR="$ROOT_DIR/extension"
-KEY_PEM="$EXT_DIR/key.pem"
+KEY_PEM="$ROOT_DIR/.extension-key.pem"
+LEGACY_KEY_PEM="$EXT_DIR/key.pem"
 MANIFEST="$EXT_DIR/manifest.json"
 EXT_ID_FILE="$EXT_DIR/.extension-id"
 
 FORCE=0
 if [[ "${1:-}" == "--force" ]]; then
   FORCE=1
+fi
+
+if [[ ! -f "$KEY_PEM" && -f "$LEGACY_KEY_PEM" ]]; then
+  mv "$LEGACY_KEY_PEM" "$KEY_PEM"
+  chmod 600 "$KEY_PEM"
 fi
 
 if [[ ! -f "$KEY_PEM" || "$FORCE" -eq 1 ]]; then
