@@ -1,8 +1,9 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: write
@@ -21,14 +22,14 @@ jobs:
 
       - name: Build Universal MRUTabs.app
         env:
-          APP_VERSION: ${{ github.event.release.tag_name }}
+          APP_VERSION: ${{ github.ref_name }}
           SWIFT_BUILD_FLAGS: "--arch arm64 --arch x86_64"
         run: ./build.sh
 
       - name: Package zip and compute SHA256
         id: package
         env:
-          TAG_NAME: ${{ github.event.release.tag_name }}
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           VERSION="${TAG_NAME#v}"
           ZIP_NAME="MRUTabs-${VERSION}.zip"
@@ -39,16 +40,22 @@ jobs:
           echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: Upload assets to GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ github.event.release.tag_name }}
-          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
-        run: |
-          gh release upload "$TAG_NAME" "$ZIP_NAME" SHA256SUMS.txt --clobber
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ steps.package.outputs.zip_name }}
+            SHA256SUMS.txt
+          body: |
+            ### Install via Homebrew
+            ```sh
+            brew install --cask vuongnhattin/tap/mru-tabs
+            ```
+            **SHA256:** `${{ steps.package.outputs.sha256 }}`
 
       - name: Update Homebrew Cask
-        if: ${{ !github.event.release.prerelease }}
+        if: ${{ !contains(github.ref_name, '-') }}
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.package.outputs.version }}
