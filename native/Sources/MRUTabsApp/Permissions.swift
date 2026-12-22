@@ -94,44 +94,19 @@ public enum Permissions {
     }
 
     public static func openExtensionsSettings(forBundleId bundleId: String?) {
-        let isBrave = bundleId?.hasPrefix("com.brave.") ?? false
-        let urlString = isBrave ? "brave://extensions" : "chrome://extensions"
+        // Both Google Chrome and Brave Browser accept Chromium's canonical `chrome://extensions`
+        // URL via LaunchServices (Brave rewrites it to `brave://extensions` internally, whereas
+        // `brave://extensions` is ignored by Brave's external openURLs handler).
+        guard let url = URL(string: "chrome://extensions") else { return }
 
         if let bundleId,
            let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
-            // Brave and Chrome do not register brave:// or chrome:// as external URL schemes,
-            // so NSWorkspace.open drops the URL and only activates the app. Invoking the browser
-            // executable directly forwards the internal URL to the running browser instance.
-            if let executableURL = Bundle(url: appURL)?.executableURL {
-                let process = Process()
-                process.executableURL = executableURL
-                process.arguments = [urlString]
-                process.standardOutput = FileHandle.nullDevice
-                process.standardError = FileHandle.nullDevice
-                do {
-                    try process.run()
-                    if let runningApp = NSRunningApplication.runningApplications(
-                        withBundleIdentifier: bundleId
-                    ).first {
-                        runningApp.activate()
-                    }
-                    return
-                } catch {
-                    logger.warning("Failed to open extensions in \(bundleId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                }
-            }
-
-            if let url = URL(string: urlString) {
-                let config = NSWorkspace.OpenConfiguration()
-                config.activates = true
-                NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config)
-            }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config)
             return
         }
-
-        if let url = URL(string: urlString) {
-            NSWorkspace.shared.open(url)
-        }
+        NSWorkspace.shared.open(url)
     }
 
     public static func isFrontmostWindowPrivate(pid: pid_t) -> Bool {
