@@ -113,23 +113,6 @@ fi
 echo "==> Launching $DEST_APP..."
 open "$DEST_APP"
 
-cat <<EOF
-
-Installation complete!
-
-Next steps (macOS 27.3+):
-1. Follow the 2-step Setup window (or menu bar -> Setup Guide...) to allow
-   $DISPLAY_NAME ($BUNDLE_ID) to control Brave / Chrome ("Always").
-   You can also manage this in System Settings -> Privacy & Security ->
-   System & App Protection Override.
-2. Load the extension in your browser:
-   - Open brave://extensions (or chrome://extensions)
-   - Enable "Developer mode"
-   - Click "Load unpacked" and select:
-     $EXT_DIR
-   - Verify Extension ID matches: $EXT_ID
-   - (Optional) Click Details -> enable "Allow in Private" / "Allow in Incognito"
-3. (Recommended) In Brave (brave://settings), search "recently used" and enable:
-   "Cycle through the most recently used tabs with Ctrl-Tab"
-   so fail-open fallback also uses MRU order.
-EOF
+echo ""
+echo "Installed $DEST_APP ($BUNDLE_ID)."
+echo "Extension: $EXT_DIR (ID: $EXT_ID)"

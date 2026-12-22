@@ -55,11 +55,10 @@ open /Applications/MRUTabs.app
 
 > **Note:** `xattr -cr` clears the macOS Gatekeeper quarantine attribute so macOS won't block the app on first launch (the release binary is not notarized with an Apple Developer ID).
 
-Then follow the 2-step setup window on first launch:
+Then follow the 2-step Setup window:
 
-1. **Allow Browser Control:** Click **Allow** next to Brave Browser or Google Chrome (when prompted by macOS 27.3, choose **Always**). You can also manage this anytime in *System Settings → Privacy & Security → System & App Protection Override*.
-2. **Install Browser Extension:** Click **Install Extension** to install the companion extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj) (works in both Brave and Google Chrome).
-3. *(Recommended for Brave)* In `brave://settings`, search *"recently used"* and enable **"Cycle through the most recently used tabs with Ctrl-Tab"** so fail-open fallback also uses MRU order.
+1. **Allow Browser Control:** Allow Brave or Chrome (**Always**).
+2. **Install Extension:** Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/kbphindbgliclgmhkiebmdlfnofhkjdj).
 
 ## Uninstall
 
@@ -103,10 +102,10 @@ Per-app browser control (*System & App Protection Override* on macOS 27.3+) is t
 
 > **Note:** The unpacked extension in `extension/` automatically connects to `com.mrutabs.relay.dev` (while the Chrome Web Store extension connects to `com.mrutabs.relay`). Avoid running both `MRUTabs.app` and `MRUTabs (Developer).app` simultaneously on the same browser, as both will intercept `Ctrl+Tab`.
 
-Then complete the 2-step setup window:
+Then in the Setup window:
 
-1. Click **Allow** next to Brave Browser or Google Chrome to grant macOS 27.3 per-app control (*System & App Protection Override*, choose **Always**).
-2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** the `extension/` folder.
+1. Allow Brave or Chrome (**Always**).
+2. Open `brave://extensions` (or `chrome://extensions`), enable **Developer mode**, and **Load unpacked** `extension/`.
 
 ### Code signing note
 

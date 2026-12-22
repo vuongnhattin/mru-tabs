@@ -291,7 +291,7 @@ private struct BrowsersPermissionsSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
 
-                    Text("macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"Always\").")
+                    Text("Privacy & Security → System & App Protection Override → allow \(browserName) (\"Always\").")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -303,10 +303,12 @@ private struct BrowsersPermissionsSheet: View {
             }
 
             HStack(spacing: 10) {
-                Text("Choose \"Always\" when prompted.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if store.suppressedPromptBrowserName == nil {
+                    Text("Choose \"Always\" when prompted.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 Spacer()
 
@@ -343,10 +345,12 @@ private struct BrowserPermissionModalRow: View {
                     .foregroundStyle(browser.isInstalled ? .primary : .secondary)
                     .fixedSize()
 
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(browser.isInstalled ? .secondary : .tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 10)
@@ -392,20 +396,20 @@ private struct BrowserPermissionModalRow: View {
         .padding(.vertical, 10)
     }
 
-    private var subtitle: String {
+    private var subtitle: String? {
         switch browser.setupState {
         case .ready:
-            return "Permission allowed · Extension connected"
+            return "Allowed · Extension connected"
         case .extensionNotConnected:
-            return "Permission allowed · Extension not connected"
+            return "Extension not connected"
         case .allowedNotRunning:
-            return "Permission allowed · Open browser to use"
+            return "Open browser to use"
         case .needsPermission:
             return browser.isExtensionConnected
-                ? "macOS permission required · Extension connected"
-                : "macOS permission required"
+                ? "Permission required · Extension connected"
+                : "Permission required"
         case .notInstalled:
-            return "Not installed"
+            return nil
         }
     }
 }

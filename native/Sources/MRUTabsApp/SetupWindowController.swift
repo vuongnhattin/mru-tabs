@@ -143,12 +143,12 @@ private struct SetupView: View {
     private var stepSubtitle: String {
         switch viewModel.step {
         case .permissions:
-            return "Allow \(MRUTabsConstants.appDisplayName) to intercept Ctrl+Tab in your browser. Choose \"Always\" when macOS asks."
+            return "Allow Ctrl+Tab switching in your browser. Choose \"Always\" when prompted."
         case .extensionInstall:
             if Permissions.isDeveloperBuild {
-                return "Load the unpacked developer extension in your browser so \(MRUTabsConstants.appDisplayName) can read and switch tabs locally."
+                return "Load the unpacked extension in your browser."
             }
-            return "The companion extension tracks your tab order locally so Ctrl+Tab switches in most-recently-used order."
+            return "Install the extension so \(MRUTabsConstants.appDisplayName) can switch tabs."
         }
     }
 
@@ -193,11 +193,7 @@ private struct SetupView: View {
                 .background(Color.primary.opacity(0.035))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
-                HStack(spacing: 8) {
-                    Text("You can also manage this anytime in System Settings.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack {
                     Spacer()
                     Button("Open Privacy & Security…") {
                         store.openPrivacySettings()
@@ -212,9 +208,9 @@ private struct SetupView: View {
 
     private var permissionGuidanceText: String {
         if let browserName = store.suppressedPromptBrowserName {
-            return "macOS opened Privacy & Security instead of re-prompting. Open System & App Protection Override, select \(MRUTabsConstants.appDisplayName), and allow \(browserName) (\"Always\")."
+            return "Privacy & Security → System & App Protection Override → allow \(browserName) (\"Always\")."
         }
-        return "Didn't see a prompt or chose Ask First? Open Privacy & Security → System & App Protection Override and allow your browser (\"Always\")."
+        return "Privacy & Security → System & App Protection Override → set browser to \"Always\"."
     }
 
     private var extensionStepBrowsers: [SupportedBrowserStatus] {
@@ -250,7 +246,7 @@ private struct SetupView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                    Text("All set! Press Ctrl+Tab in \(store.readyBrowserNamesList) to try it.")
+                    Text("All set! Press Ctrl+Tab in \(store.readyBrowserNamesList).")
                         .font(.callout.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -264,12 +260,7 @@ private struct SetupView: View {
                         .stroke(Color.green.opacity(0.25), lineWidth: 1)
                 )
             } else if Permissions.isDeveloperBuild {
-                Text("In your browser's Extensions page, enable Developer mode and click \"Load unpacked\" to select the extension/ folder.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("Works in both Brave Browser and Google Chrome. Once installed, this page updates automatically.")
+                Text("Developer mode → Load unpacked → select extension/.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -342,19 +333,12 @@ private struct SetupPermissionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            BrowserIconView(browser: browser, size: 28)
+            BrowserIconView(browser: browser, size: 26)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(browser.displayName)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(browser.isInstalled ? .primary : .secondary)
-                    .fixedSize()
-
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(browser.isInstalled ? .secondary : .tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(browser.displayName)
+                .font(.body.weight(.medium))
+                .foregroundStyle(browser.isInstalled ? .primary : .secondary)
+                .fixedSize()
 
             Spacer(minLength: 10)
 
@@ -381,16 +365,6 @@ private struct SetupPermissionRow: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
-
-    private var subtitle: String {
-        if !browser.isInstalled {
-            return "Not installed on this Mac"
-        }
-        if browser.isPermissionGranted {
-            return "Permission allowed"
-        }
-        return "macOS permission required"
-    }
 }
 
 private struct SetupExtensionRow: View {
@@ -403,7 +377,7 @@ private struct SetupExtensionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            BrowserIconView(browser: browser, size: 28)
+            BrowserIconView(browser: browser, size: 26)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(browser.displayName)
@@ -411,10 +385,12 @@ private struct SetupExtensionRow: View {
                     .foregroundStyle(browser.isInstalled ? .primary : .secondary)
                     .fixedSize()
 
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(browser.isInstalled ? .secondary : .tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 10)
@@ -449,21 +425,12 @@ private struct SetupExtensionRow: View {
         .padding(.vertical, 10)
     }
 
-    private var subtitle: String {
-        if !browser.isInstalled {
-            return "Not installed on this Mac"
-        }
-        if browser.isExtensionConnected {
-            return browser.isPermissionGranted
-                ? "Extension connected · Ready to use"
-                : "Extension connected · Allow browser control in Step 1"
-        }
+    private var subtitle: String? {
+        guard browser.isInstalled else { return nil }
         if !browser.isPermissionGranted {
-            return "Allow browser control in Step 1 first"
+            return "Allow in Step 1 first"
         }
-        return Permissions.isDeveloperBuild
-            ? "Load unpacked extension in this browser"
-            : "Install from Chrome Web Store"
+        return nil
     }
 }
 

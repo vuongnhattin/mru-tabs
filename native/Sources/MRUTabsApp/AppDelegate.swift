@@ -658,7 +658,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func permissionDeniedMessage(for browserBundleId: String?) -> String {
         let browserName = BrowserCatalog.displayName(forBundleId: browserBundleId)
-        return "Allow \(MRUTabsConstants.appDisplayName) to control \(browserName) in \(MRUTabsConstants.appDisplayName) Settings (or System Settings → Privacy & Security → System & App Protection Override)."
+        return "Allow \(browserName) in System Settings → Privacy & Security → System & App Protection Override."
     }
 
     private func sendPermissionStatus(to clientId: Int) {

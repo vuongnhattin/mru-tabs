@@ -112,7 +112,7 @@ test("NativeClient transitions to app_not_running and reconnects immediately on 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(port.disconnected, false);
   assert.equal(client.getStatus().state, "app_not_running");
-  assert.equal(client.getStatus().lastError, "Open MRU Tabs.app to start switching.");
+  assert.equal(client.getStatus().lastError, "Open MRU Tabs.app to start.");
   assert.equal(badge.text, "!");
   assert.equal(badge.color, "#D93025");
   assert.equal(badge.title, "MRU Tabs (App Not Running)");

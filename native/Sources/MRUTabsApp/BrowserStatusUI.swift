@@ -117,15 +117,15 @@ public final class BrowserStatusStore: ObservableObject {
             return "\(firstNeedsExt.displayName) needs extension"
         }
         if allowedBrowsers.count == 1 {
-            return "\(allowedBrowsers[0].displayName) allowed · Open browser to use"
+            return "Open \(allowedBrowsers[0].displayName) to use"
         }
         if allowedBrowsers.count > 1 {
-            return "\(allowedBrowsers.count) browsers allowed · Open browser to use"
+            return "Open a browser to use"
         }
         if !installedBrowsers.isEmpty {
-            return "Allow a browser to start using Ctrl+Tab"
+            return "Permission required"
         }
-        return "Install Brave Browser or Google Chrome to get started"
+        return "No supported browsers installed"
     }
 
     public var summaryBadge: (text: String, color: Color) {

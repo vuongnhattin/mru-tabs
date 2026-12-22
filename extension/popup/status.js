@@ -5,11 +5,11 @@ const pillEl = document.getElementById("status-pill");
 const devTagEl = document.getElementById("dev-tag");
 
 const DEFAULT_MESSAGES = {
-  connecting: "Connecting to MRU Tabs.app…",
-  app_not_running: "Open MRU Tabs.app to start switching. Don't have it yet?",
-  host_not_found: "MRU Tabs.app isn't installed yet.",
-  permission_required: "Grant browser permission in MRU Tabs.app.",
-  disconnected: "Disconnected from MRU Tabs.app.",
+  connecting: "Connecting…",
+  app_not_running: "Open MRU Tabs.app to start.",
+  host_not_found: "MRU Tabs.app not installed.",
+  permission_required: "Allow browser access in MRU Tabs.app.",
+  disconnected: "Disconnected.",
 };
 
 const PILL_LABELS = {

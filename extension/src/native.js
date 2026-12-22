@@ -108,7 +108,7 @@ export class NativeClient {
       }
 
       if (message && message.type === "error" && message.message === "app_not_running") {
-        void this.#setState("app_not_running", "Open MRU Tabs.app to start switching.");
+        void this.#setState("app_not_running", "Open MRU Tabs.app to start.");
         return;
       }
 
@@ -119,7 +119,7 @@ export class NativeClient {
           const errMsg =
             typeof message.message === "string" && message.message
               ? message.message
-              : "Grant browser permission in MRU Tabs.app.";
+              : "Allow browser access in MRU Tabs.app.";
           void this.#setState("permission_required", errMsg);
         }
         return;
@@ -151,10 +151,10 @@ export class NativeClient {
         errMsg.includes("Specified native messaging host not found")
       ) {
         nextState = "host_not_found";
-        displayErr = "MRU Tabs.app is not installed.";
+        displayErr = "MRU Tabs.app not installed.";
       } else if (this.state === "app_not_running") {
         nextState = "app_not_running";
-        displayErr = "Open MRU Tabs.app to start switching.";
+        displayErr = "Open MRU Tabs.app to start.";
       }
 
       void this.#setState(nextState, displayErr);

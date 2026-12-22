@@ -82,7 +82,7 @@ public struct OverlayView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Private window access disabled")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Enable \"Allow in Private\" / \"Allow in Incognito\" in Extensions settings.")
+                        Text("Enable Private/Incognito access in Extensions.")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
