@@ -39,12 +39,6 @@ A native macOS `Ctrl+Tab` Most-Recently-Used (MRU) tab switcher with a non-activ
 - **Multi-window, multi-profile, and multi-browser.** Each browser profile connects via its own `mrutabs-relay` instance; `MRUTabs.app` routes to whichever browser and profile currently has focus.
 - **Fail-open design.** If Brave or Chrome is not frontmost, the extension is disconnected, or per-app browser control permission is not granted, `Ctrl+Tab` passes through untouched.
 
-## Architecture
-
-1. **`MRUTabs.app`** (`native/Sources/MRUTabsApp`) — Menu bar (`LSUIElement`) app owning macOS 27.3 per-app browser permissions, per-PID `CGEventTap` on a dedicated `CFRunLoop` thread, pure `SwitcherSession` state machine, SwiftUI overlay, and Unix domain socket IPC server (`~/Library/Application Support/MRUTabs/ipc.sock`).
-2. **`mrutabs-relay`** (`native/Sources/MRUTabsRelay`) — Lightweight native messaging host bundled inside `MRUTabs.app/Contents/MacOS/mrutabs-relay`. Bridges Chrome Native Messaging framing (stdin/stdout) ↔ NDJSON (Unix socket) and auto-launches `MRUTabs.app` if needed.
-3. **Extension (MV3)** (`extension/`) — Tracks tab MRU order (persisted to `chrome.storage.session`), takes per-window snapshots on `begin`, activates tabs on `commit`, and streams 32px favicons via `/_favicon/`.
-
 ## Install
 
 ```sh
@@ -69,18 +63,9 @@ If installed via Homebrew:
 brew uninstall --cask mru-tabs
 ```
 
-If built from source:
-
-```sh
-./scripts/uninstall.sh        # remove MRUTabs.app
-./scripts/uninstall.sh --dev  # remove MRUTabs (Developer).app
-```
-
 ## Private by default
 
 MRU Tabs runs entirely locally on your Mac. Tab metadata and favicons travel only between the browser extension and `MRUTabs.app` over a local Unix domain socket—there are no network requests, accounts, or analytics.
-
-Per-app browser control (*System & App Protection Override* on macOS 27.3+) is the only macOS permission requested, scoped strictly to your chosen browser to intercept `Ctrl+Tab` when Brave or Chrome is frontmost. If it is not granted, the app fails open and leaves `Ctrl+Tab` untouched.
 
 ## Build it yourself
 
@@ -98,10 +83,8 @@ Per-app browser control (*System & App Protection Override* on macOS 27.3+) is t
 
 ```sh
 ./scripts/gen-key.sh
-./build.sh --dev --install        # install MRUTabs.app (or ./scripts/install.sh)
+./build.sh --dev --install
 ```
-
-> **Note:** The unpacked extension in `extension/` automatically connects to `com.mrutabs.relay.dev` (while the Chrome Web Store extension connects to `com.mrutabs.relay`). Avoid running both `MRUTabs.app` and `MRUTabs (Developer).app` simultaneously on the same browser, as both will intercept `Ctrl+Tab`.
 
 Then in the Setup window:
 
@@ -127,8 +110,8 @@ tccutil reset Accessibility com.mrutabs.app
 Build the signed `.app` bundle only:
 
 ```sh
-./build.sh                  # build MRUTabs.app
-./build.sh --dev            # build MRUTabs (Developer).app
+./build.sh           
+./build.sh --dev
 ```
 
 Run Swift unit tests (`MRUTabsSharedTests` & `MRUTabsCoreTests`):
@@ -142,15 +125,6 @@ Run extension unit tests:
 ```sh
 node --test extension/test/*.test.js
 ```
-
-## When something misbehaves
-
-See [lessons learned & troubleshooting](docs/LESSONS_LEARNED.md) for macOS permission details, common fixes, and known pitfalls.
-
-## Documentation
-
-- [IPC wire protocol](docs/PROTOCOL.md) — message framing and session lifecycle between `MRUTabs.app`, `mrutabs-relay`, and the extension
-- [Lessons learned](docs/LESSONS_LEARNED.md) — macOS permission details, troubleshooting, and known pitfalls
 
 ## License
 
