@@ -249,4 +249,40 @@ final class AppUpdateTests: XCTestCase {
             )
         }
     }
+
+    func testReleaseNotesMarkdownParsing() {
+        let input = """
+        ## What's New in v0.2.2\r
+        \r
+        ### Features\r
+        - **In-app auto-updater:** Downloads and verifies `SHA256SUMS.txt`.\r
+          - Supports automatic relaunch.\r
+        * Click outside to dismiss overlay.\r
+        \r
+        1. First step\r
+        2. Second step\r
+        \r
+        ---\r
+        \r
+        ```sh\r
+        brew upgrade --cask mru-tabs\r
+        ```\r
+        \r
+        Thanks for using MRU Tabs!\r
+        """
+
+        let blocks = ReleaseNotesMarkdown.parse(input)
+        XCTAssertEqual(blocks, [
+            .heading(level: 2, text: "What's New in v0.2.2"),
+            .heading(level: 3, text: "Features"),
+            .bullet(indent: 0, text: "**In-app auto-updater:** Downloads and verifies `SHA256SUMS.txt`."),
+            .bullet(indent: 1, text: "Supports automatic relaunch."),
+            .bullet(indent: 0, text: "Click outside to dismiss overlay."),
+            .numbered(marker: "1.", indent: 0, text: "First step"),
+            .numbered(marker: "2.", indent: 0, text: "Second step"),
+            .divider,
+            .codeBlock("brew upgrade --cask mru-tabs"),
+            .paragraph("Thanks for using MRU Tabs!")
+        ])
+    }
 }

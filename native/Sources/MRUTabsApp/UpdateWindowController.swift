@@ -3,6 +3,105 @@ import MRUTabsCore
 import MRUTabsShared
 import SwiftUI
 
+private struct ReleaseNotesMarkdownView: View {
+    let blocks: [ReleaseNotesBlock]
+
+    init(markdown: String) {
+        self.blocks = ReleaseNotesMarkdown.parse(markdown)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                blockView(block, isFirst: index == 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func blockView(_ block: ReleaseNotesBlock, isFirst: Bool) -> some View {
+        switch block {
+        case let .heading(level, text):
+            inlineText(text)
+                .font(headingFont(for: level))
+                .foregroundStyle(level >= 3 ? .secondary : .primary)
+                .padding(.top, isFirst ? 0 : 4)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+        case let .bullet(indent, text):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("•")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                inlineText(text)
+                    .font(.callout)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.leading, CGFloat(min(indent, 3)) * 12)
+
+        case let .numbered(marker, indent, text):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(marker)
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                inlineText(text)
+                    .font(.callout)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.leading, CGFloat(min(indent, 3)) * 12)
+
+        case let .codeBlock(code):
+            Text(code)
+                .font(.caption.monospaced())
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+                .background(Color.primary.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+        case .divider:
+            Divider()
+                .padding(.vertical, 2)
+
+        case let .paragraph(text):
+            inlineText(text)
+                .font(.callout)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func headingFont(for level: Int) -> Font {
+        switch level {
+        case 1:
+            return .subheadline.weight(.semibold)
+        case 2:
+            return .callout.weight(.semibold)
+        default:
+            return .caption.weight(.semibold)
+        }
+    }
+
+    private func inlineText(_ raw: String) -> Text {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace
+        )
+        if let attributed = try? AttributedString(markdown: raw, options: options) {
+            return Text(attributed)
+        }
+        return Text(raw)
+    }
+}
+
 private struct UpdateAvailableView: View {
     let release: AppRelease
     let currentVersion: String
@@ -50,13 +149,11 @@ private struct UpdateAvailableView: View {
                         .fixedSize()
 
                     ScrollView {
-                        Text(notes)
-                            .font(.callout)
-                            .foregroundStyle(.primary)
+                        ReleaseNotesMarkdownView(markdown: notes)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
                     }
-                    .frame(maxHeight: 96)
+                    .frame(maxHeight: 160)
                     .padding(8)
                     .background(Color(nsColor: .controlBackgroundColor))
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
