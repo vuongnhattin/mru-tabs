@@ -333,7 +333,7 @@ private struct SettingsView: View {
     private var updateStatusSubtitle: String {
         switch updateChecker.state {
         case .idle:
-            return "Checks GitHub Releases for new versions"
+            return "Check for new versions"
         case .checking:
             return "Checking for updates…"
         case .upToDate:
