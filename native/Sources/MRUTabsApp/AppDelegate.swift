@@ -57,6 +57,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         overlayController.onCloseTab = { [weak self] tabId in
             self?.handleEventAndDispatch(.overlayCloseClicked(tabId: tabId))
         }
+        overlayController.onOutsideClick = { [weak self] in
+            self?.handleEventAndDispatch(.outsideOverlayClicked)
+        }
         overlayController.onOpenExtensions = { [weak self] bundleId in
             self?.overlayController.hide()
             Permissions.openExtensionsSettings(forBundleId: bundleId)
@@ -184,6 +187,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         accessibilityRetryTimer?.invalidate()
         stopPermissionRetryTimer()
         stopWatchdog()
+        overlayController?.hide()
         eventTap?.stop()
         ipcServer.stop()
     }
@@ -752,6 +756,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             isSessionActive: { [weak self] in
                 guard let self else { return false }
                 return self.stateLock.withLock { self.session.isActive }
+            },
+            isOutsideVisibleOverlay: { [weak self] quartzPoint in
+                guard let self else { return false }
+                let overlayVisible = self.stateLock.withLock { self.session.isOverlayVisible }
+                guard overlayVisible else { return false }
+                return self.overlayController.isPointOutsideVisibleOverlay(quartzPoint: quartzPoint)
             }
         ))
 

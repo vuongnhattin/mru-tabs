@@ -261,6 +261,39 @@ final class SwitcherSessionTests: XCTestCase {
         let (_, aCommit) = session.handle(.ctrlReleased)
         XCTAssertEqual(aCommit, [.sendCommit(sessionId: 1, presses: -1), .hideOverlay])
     }
+
+    func testOutsideOverlayClickCancelsOnlyWhenOverlayVisible() {
+        var session = SwitcherSession(overlayDelay: 0.15)
+
+        // Ignored when idle
+        let (dIdle, aIdle) = session.handle(.outsideOverlayClicked)
+        XCTAssertEqual(dIdle, .pass)
+        XCTAssertTrue(aIdle.isEmpty)
+
+        // Active but overlay not yet visible -> pass and stay active
+        _ = session.handle(.tabDown(shift: false, ctrlOnly: true, browserFrontmost: true, hasTargetClient: true))
+        XCTAssertFalse(session.isOverlayVisible)
+        let (dHidden, aHidden) = session.handle(.outsideOverlayClicked)
+        XCTAssertEqual(dHidden, .pass)
+        XCTAssertTrue(aHidden.isEmpty)
+        XCTAssertTrue(session.isActive)
+
+        // Once overlay becomes visible -> swallow, cancel, hide, and return to idle
+        let (_, aShow) = session.handle(.showDelayElapsed(sessionId: 1))
+        XCTAssertEqual(aShow, [.showOverlay])
+        XCTAssertTrue(session.isOverlayVisible)
+
+        let (dOutside, aOutside) = session.handle(.outsideOverlayClicked)
+        XCTAssertEqual(dOutside, .swallow)
+        XCTAssertEqual(aOutside, [.sendCancel(sessionId: 1), .hideOverlay])
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertFalse(session.isOverlayVisible)
+
+        // Releasing Ctrl afterward does not commit
+        let (dRel, aRel) = session.handle(.ctrlReleased)
+        XCTAssertEqual(dRel, .pass)
+        XCTAssertTrue(aRel.isEmpty)
+    }
 }
 
 final class ClientRegistryTests: XCTestCase {

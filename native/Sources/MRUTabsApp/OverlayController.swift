@@ -1,5 +1,6 @@
 import AppKit
 import MRUTabsShared
+import os
 import SwiftUI
 
 private final class NonActivatingPanel: NSPanel {
@@ -14,9 +15,12 @@ public final class OverlayController {
     private let panel: NonActivatingPanel
     private let hostingView: NSHostingView<OverlayView>
     private let visualEffectView: NSVisualEffectView
+    private let frameLock = OSAllocatedUnfairLock<CGRect?>(initialState: nil)
+    private var globalMouseMonitor: Any?
 
     public var onRowClicked: ((Int) -> Void)?
     public var onCloseTab: ((Int) -> Void)?
+    public var onOutsideClick: (() -> Void)?
     public var onOpenExtensions: ((String?) -> Void)?
     public var onDismissNotice: (() -> Void)?
     public var isShowingPrivateNotice: Bool {
@@ -174,14 +178,67 @@ public final class OverlayController {
         viewModel.icons = updated
     }
 
+    nonisolated public func isPointOutsideVisibleOverlay(quartzPoint: CGPoint) -> Bool {
+        frameLock.withLock { frame in
+            guard let frame else { return false }
+            return !frame.contains(quartzPoint)
+        }
+    }
+
+    nonisolated static func quartzRect(fromCocoaRect rect: NSRect, primaryScreenHeight: CGFloat) -> CGRect {
+        CGRect(
+            x: rect.origin.x,
+            y: primaryScreenHeight - rect.maxY,
+            width: rect.size.width,
+            height: rect.size.height
+        )
+    }
+
     public func show() {
         resizeAndCenter()
         panel.orderFrontRegardless()
+        syncVisibleFrame()
+        startGlobalMouseMonitor()
     }
 
     public func hide() {
+        stopGlobalMouseMonitor()
         viewModel.hoveredTabId = nil
         panel.orderOut(nil)
+        frameLock.withLock { $0 = nil }
+    }
+
+    private func syncVisibleFrame() {
+        guard panel.isVisible else {
+            frameLock.withLock { $0 = nil }
+            return
+        }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? CGDisplayBounds(CGMainDisplayID()).height
+        let quartzFrame = Self.quartzRect(fromCocoaRect: panel.frame, primaryScreenHeight: primaryHeight)
+        frameLock.withLock { $0 = quartzFrame }
+    }
+
+    private func startGlobalMouseMonitor() {
+        guard globalMouseMonitor == nil else { return }
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard event.modifierFlags.contains(.control) else { return }
+            let mouseLocation = NSEvent.mouseLocation
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.panel.isVisible,
+                      !self.panel.frame.contains(mouseLocation) else {
+                    return
+                }
+                self.onOutsideClick?()
+            }
+        }
+    }
+
+    private func stopGlobalMouseMonitor() {
+        if let monitor = globalMouseMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalMouseMonitor = nil
+        }
     }
 
     private func resizeAndCenter() {
@@ -202,5 +259,6 @@ public final class OverlayController {
         panel.setFrame(frame, display: true)
         hostingView.layoutSubtreeIfNeeded()
         panel.invalidateShadow()
+        syncVisibleFrame()
     }
 }

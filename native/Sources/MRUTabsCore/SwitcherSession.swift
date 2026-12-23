@@ -16,6 +16,7 @@ public enum InputEvent: Equatable, Sendable {
     case tabsReceived(sessionId: Int, tabIds: [Int])
     case overlayRowClicked(Int)
     case overlayCloseClicked(tabId: Int)
+    case outsideOverlayClicked
     case showDelayElapsed(sessionId: Int)
 }
 
@@ -54,6 +55,13 @@ public struct SwitcherSession: Sendable {
 
     public var isActive: Bool {
         if case .active = state { return true }
+        return false
+    }
+
+    public var isOverlayVisible: Bool {
+        if case let .active(_, _, _, overlayVisible) = state {
+            return overlayVisible
+        }
         return false
     }
 
@@ -235,6 +243,13 @@ public struct SwitcherSession: Sendable {
         case let (.active(sessionId, _, _, _), .overlayRowClicked(index)):
             state = .idle
             return (.pass, [.sendCommit(sessionId: sessionId, presses: index), .hideOverlay])
+
+        case let (.active(sessionId, _, _, overlayVisible), .outsideOverlayClicked):
+            guard overlayVisible else {
+                return (.pass, [])
+            }
+            state = .idle
+            return (.swallow, [.sendCancel(sessionId: sessionId), .hideOverlay])
 
         case let (.active(sessionId, presses, tabIds, overlayVisible), .overlayCloseClicked(tabId)):
             guard let currentTabIds = tabIds,

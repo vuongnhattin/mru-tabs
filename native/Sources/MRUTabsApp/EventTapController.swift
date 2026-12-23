@@ -13,19 +13,22 @@ public final class EventTapController {
         public var handleEvent: (InputEvent) -> (Decision, [Action])
         public var dispatchActions: ([Action]) -> Void
         public var isSessionActive: () -> Bool
+        public var isOutsideVisibleOverlay: (CGPoint) -> Bool
 
         public init(
             isBrowserFrontmost: @escaping () -> Bool,
             hasTargetClient: @escaping () -> Bool,
             handleEvent: @escaping (InputEvent) -> (Decision, [Action]),
             dispatchActions: @escaping ([Action]) -> Void,
-            isSessionActive: @escaping () -> Bool
+            isSessionActive: @escaping () -> Bool,
+            isOutsideVisibleOverlay: @escaping (CGPoint) -> Bool = { _ in false }
         ) {
             self.isBrowserFrontmost = isBrowserFrontmost
             self.hasTargetClient = hasTargetClient
             self.handleEvent = handleEvent
             self.dispatchActions = dispatchActions
             self.isSessionActive = isSessionActive
+            self.isOutsideVisibleOverlay = isOutsideVisibleOverlay
         }
     }
 
@@ -36,6 +39,8 @@ public final class EventTapController {
     private var tapRunLoop: CFRunLoop?
     private var attachedPid: pid_t?
     private var swallowedKeyCodes: Set<Int64> = []
+    private var swallowedLeftMouseDown: Bool = false
+    private var swallowedRightMouseDown: Bool = false
     private var lastCtrlDown: Bool = false
     private var lastShiftDown: Bool = false
 
@@ -73,7 +78,11 @@ public final class EventTapController {
         let eventMask: CGEventMask =
             (1 << CGEventType.keyDown.rawValue) |
             (1 << CGEventType.keyUp.rawValue) |
-            (1 << CGEventType.flagsChanged.rawValue)
+            (1 << CGEventType.flagsChanged.rawValue) |
+            (1 << CGEventType.leftMouseDown.rawValue) |
+            (1 << CGEventType.leftMouseUp.rawValue) |
+            (1 << CGEventType.rightMouseDown.rawValue) |
+            (1 << CGEventType.rightMouseUp.rawValue)
 
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
@@ -96,6 +105,8 @@ public final class EventTapController {
             self.runLoopSource = source
             self.attachedPid = pid
             self.swallowedKeyCodes.removeAll()
+            self.swallowedLeftMouseDown = false
+            self.swallowedRightMouseDown = false
             let initialFlags = CGEventSource.flagsState(.combinedSessionState)
             self.lastCtrlDown = initialFlags.contains(.maskControl)
             self.lastShiftDown = initialFlags.contains(.maskShift)
@@ -138,6 +149,8 @@ public final class EventTapController {
             tapRunLoop = nil
             attachedPid = nil
             swallowedKeyCodes.removeAll()
+            swallowedLeftMouseDown = false
+            swallowedRightMouseDown = false
             return (p, s, r)
         }
 
@@ -285,6 +298,44 @@ public final class EventTapController {
                 return nil
             }
             return Unmanaged.passUnretained(event)
+
+        case .leftMouseDown, .rightMouseDown:
+            guard event.flags.contains(.maskControl),
+                  callbacks.isSessionActive(),
+                  callbacks.isOutsideVisibleOverlay(event.location) else {
+                return Unmanaged.passUnretained(event)
+            }
+            let (decision, actions) = callbacks.handleEvent(.outsideOverlayClicked)
+            if !actions.isEmpty {
+                callbacks.dispatchActions(actions)
+            }
+            if decision == .swallow {
+                lock.withLock {
+                    if type == .leftMouseDown {
+                        swallowedLeftMouseDown = true
+                    } else {
+                        swallowedRightMouseDown = true
+                    }
+                }
+                return nil
+            }
+            return Unmanaged.passUnretained(event)
+
+        case .leftMouseUp:
+            let wasSwallowed = lock.withLock { () -> Bool in
+                let prev = swallowedLeftMouseDown
+                swallowedLeftMouseDown = false
+                return prev
+            }
+            return wasSwallowed ? nil : Unmanaged.passUnretained(event)
+
+        case .rightMouseUp:
+            let wasSwallowed = lock.withLock { () -> Bool in
+                let prev = swallowedRightMouseDown
+                swallowedRightMouseDown = false
+                return prev
+            }
+            return wasSwallowed ? nil : Unmanaged.passUnretained(event)
 
         default:
             return Unmanaged.passUnretained(event)
