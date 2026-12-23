@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertible {
@@ -105,6 +106,18 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
     }
 }
 
+public struct AppReleaseAsset: Equatable, Sendable {
+    public let name: String
+    public let downloadURL: URL
+    public let size: Int64?
+
+    public init(name: String, downloadURL: URL, size: Int64? = nil) {
+        self.name = name
+        self.downloadURL = downloadURL
+        self.size = size
+    }
+}
+
 public struct AppRelease: Equatable, Sendable {
     public let version: AppVersion
     public let tagName: String
@@ -112,6 +125,7 @@ public struct AppRelease: Equatable, Sendable {
     public let htmlURL: URL
     public let body: String?
     public let publishedAt: Date?
+    public let assets: [AppReleaseAsset]
 
     public init(
         version: AppVersion,
@@ -119,7 +133,8 @@ public struct AppRelease: Equatable, Sendable {
         name: String? = nil,
         htmlURL: URL,
         body: String? = nil,
-        publishedAt: Date? = nil
+        publishedAt: Date? = nil,
+        assets: [AppReleaseAsset] = []
     ) {
         self.version = version
         self.tagName = tagName
@@ -127,6 +142,25 @@ public struct AppRelease: Equatable, Sendable {
         self.htmlURL = htmlURL
         self.body = body
         self.publishedAt = publishedAt
+        self.assets = assets
+    }
+
+    public var zipAsset: AppReleaseAsset? {
+        let zips = assets.filter { $0.name.lowercased().hasSuffix(".zip") }
+        if let preferred = zips.first(where: { $0.name.lowercased().contains("mrutabs") }) {
+            return preferred
+        }
+        return zips.first
+    }
+
+    public var checksumsAsset: AppReleaseAsset? {
+        if let exact = assets.first(where: { $0.name.caseInsensitiveCompare("SHA256SUMS.txt") == .orderedSame }) {
+            return exact
+        }
+        return assets.first(where: {
+            let lower = $0.name.lowercased()
+            return lower.contains("sha256") && lower.hasSuffix(".txt")
+        })
     }
 }
 
@@ -152,6 +186,18 @@ public enum GitHubReleaseParser {
         string: "https://github.com/vuongnhattin/mru-tabs/releases/latest"
     )!
 
+    private struct RawAsset: Decodable {
+        let name: String
+        let browserDownloadURL: String
+        let size: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case name
+            case browserDownloadURL = "browser_download_url"
+            case size
+        }
+    }
+
     private struct RawRelease: Decodable {
         let tagName: String
         let name: String?
@@ -160,6 +206,7 @@ public enum GitHubReleaseParser {
         let draft: Bool?
         let prerelease: Bool?
         let publishedAt: String?
+        let assets: [RawAsset]?
 
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
@@ -169,6 +216,7 @@ public enum GitHubReleaseParser {
             case draft
             case prerelease
             case publishedAt = "published_at"
+            case assets
         }
     }
 
@@ -193,13 +241,19 @@ public enum GitHubReleaseParser {
         let body = (trimmedBody?.isEmpty == false) ? trimmedBody : nil
         let publishedAt = raw.publishedAt.flatMap { ISO8601DateFormatter().date(from: $0) }
 
+        let assets: [AppReleaseAsset] = (raw.assets ?? []).compactMap { asset in
+            guard let downloadURL = URL(string: asset.browserDownloadURL) else { return nil }
+            return AppReleaseAsset(name: asset.name, downloadURL: downloadURL, size: asset.size)
+        }
+
         return AppRelease(
             version: version,
             tagName: raw.tagName,
             name: raw.name,
             htmlURL: url,
             body: body,
-            publishedAt: publishedAt
+            publishedAt: publishedAt,
+            assets: assets
         )
     }
 }
@@ -230,5 +284,186 @@ public enum UpdateDecision: Equatable, Sendable {
         if skippedVersion == versionString { return false }
         if lastNotifiedVersion == versionString { return false }
         return true
+    }
+}
+
+public enum SHA256Checksums {
+    public static func parse(_ text: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+
+            guard let separatorIndex = line.firstIndex(where: { $0 == " " || $0 == "\t" }) else {
+                continue
+            }
+
+            let hashPart = String(line[..<separatorIndex]).lowercased()
+            guard hashPart.count == 64, hashPart.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) else {
+                continue
+            }
+
+            var filenamePart = line[separatorIndex...].trimmingCharacters(in: .whitespaces)
+            if filenamePart.hasPrefix("*") {
+                filenamePart.removeFirst()
+            }
+            if filenamePart.hasPrefix("./") {
+                filenamePart.removeFirst(2)
+            }
+            guard !filenamePart.isEmpty else { continue }
+            result[filenamePart] = hashPart
+        }
+        return result
+    }
+
+    public static func expectedHash(forFilename filename: String, in text: String) -> String? {
+        let map = parse(text)
+        if let exact = map[filename] {
+            return exact
+        }
+        let base = URL(fileURLWithPath: filename).lastPathComponent
+        return map[base]
+    }
+
+    public static func sha256Hex(of fileURL: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 64 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        let digest = hasher.finalize()
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+public struct ValidatedAppBundle: Equatable, Sendable {
+    public let appURL: URL
+    public let bundleIdentifier: String
+    public let executableName: String
+    public let shortVersion: String?
+
+    public init(
+        appURL: URL,
+        bundleIdentifier: String,
+        executableName: String,
+        shortVersion: String?
+    ) {
+        self.appURL = appURL
+        self.bundleIdentifier = bundleIdentifier
+        self.executableName = executableName
+        self.shortVersion = shortVersion
+    }
+}
+
+public enum UpdateBundleValidationError: Error, LocalizedError, Equatable {
+    case appBundleNotFound
+    case missingInfoPlist
+    case missingBundleIdentifier
+    case bundleIdentifierMismatch(expected: String, actual: String)
+    case missingExecutable(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .appBundleNotFound:
+            return "The downloaded archive does not contain an application bundle."
+        case .missingInfoPlist:
+            return "The downloaded application is missing Info.plist."
+        case .missingBundleIdentifier:
+            return "The downloaded application has no bundle identifier."
+        case let .bundleIdentifierMismatch(expected, actual):
+            return "Bundle identifier mismatch (expected \(expected), found \(actual))."
+        case let .missingExecutable(name):
+            return "The downloaded application is missing its executable (\(name))."
+        }
+    }
+}
+
+public enum UpdateBundleValidator {
+    public static func findAppBundle(in directory: URL, fileManager: FileManager = .default) -> URL? {
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+
+        for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            if entry.lastPathComponent == "__MACOSX" { continue }
+            if entry.pathExtension.lowercased() == "app" {
+                return entry
+            }
+        }
+
+        for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            if entry.lastPathComponent == "__MACOSX" { continue }
+            let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            guard isDir else { continue }
+            if let nested = try? fileManager.contentsOfDirectory(
+                at: entry,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                if let found = nested.first(where: { $0.pathExtension.lowercased() == "app" }) {
+                    return found
+                }
+            }
+        }
+
+        return nil
+    }
+
+    public static func validateExtractedApp(
+        at appURL: URL,
+        expectedBundleIdentifier: String,
+        fileManager: FileManager = .default
+    ) throws -> ValidatedAppBundle {
+        var isDir: ObjCBool = false
+        guard appURL.pathExtension.lowercased() == "app",
+              fileManager.fileExists(atPath: appURL.path, isDirectory: &isDir),
+              isDir.boolValue else {
+            throw UpdateBundleValidationError.appBundleNotFound
+        }
+
+        let infoPlistURL = appURL.appendingPathComponent("Contents/Info.plist")
+        guard let plistData = try? Data(contentsOf: infoPlistURL),
+              let plistObject = try? PropertyListSerialization.propertyList(from: plistData, format: nil),
+              let info = plistObject as? [String: Any] else {
+            throw UpdateBundleValidationError.missingInfoPlist
+        }
+
+        guard let bundleID = info["CFBundleIdentifier"] as? String, !bundleID.isEmpty else {
+            throw UpdateBundleValidationError.missingBundleIdentifier
+        }
+
+        guard bundleID == expectedBundleIdentifier else {
+            throw UpdateBundleValidationError.bundleIdentifierMismatch(
+                expected: expectedBundleIdentifier,
+                actual: bundleID
+            )
+        }
+
+        guard let executableName = info["CFBundleExecutable"] as? String, !executableName.isEmpty else {
+            throw UpdateBundleValidationError.missingExecutable("CFBundleExecutable")
+        }
+
+        let executableURL = appURL
+            .appendingPathComponent("Contents/MacOS", isDirectory: true)
+            .appendingPathComponent(executableName)
+        guard fileManager.isExecutableFile(atPath: executableURL.path) else {
+            throw UpdateBundleValidationError.missingExecutable(executableName)
+        }
+
+        let shortVersion = info["CFBundleShortVersionString"] as? String
+        return ValidatedAppBundle(
+            appURL: appURL,
+            bundleIdentifier: bundleID,
+            executableName: executableName,
+            shortVersion: shortVersion
+        )
     }
 }

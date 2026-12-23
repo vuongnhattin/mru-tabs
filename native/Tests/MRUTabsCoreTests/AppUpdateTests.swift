@@ -124,4 +124,129 @@ final class AppUpdateTests: XCTestCase {
             )
         )
     }
+
+    func testParseReleaseAssetsAndSelection() throws {
+        let json = """
+        {
+          "tag_name": "v0.3.0",
+          "name": "v0.3.0",
+          "html_url": "https://github.com/vuongnhattin/mru-tabs/releases/tag/v0.3.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "MRUTabs-0.3.0.zip",
+              "browser_download_url": "https://github.com/vuongnhattin/mru-tabs/releases/download/v0.3.0/MRUTabs-0.3.0.zip",
+              "size": 1234567
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "browser_download_url": "https://github.com/vuongnhattin/mru-tabs/releases/download/v0.3.0/SHA256SUMS.txt",
+              "size": 92
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let release = try XCTUnwrap(GitHubReleaseParser.parseLatestRelease(from: json))
+        XCTAssertEqual(release.assets.count, 2)
+        XCTAssertEqual(release.zipAsset?.name, "MRUTabs-0.3.0.zip")
+        XCTAssertEqual(release.zipAsset?.size, 1_234_567)
+        XCTAssertEqual(release.checksumsAsset?.name, "SHA256SUMS.txt")
+    }
+
+    func testSHA256ChecksumsParsingAndFileHashing() throws {
+        let text = """
+        # comment line
+        A68291B104EF9A838C0BDAE265FEF523BAB02F75FF531267DF30134006950689  MRUTabs-0.2.0.zip
+        0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *./other.zip
+        not-a-valid-hash  ignored.zip
+        """
+
+        XCTAssertEqual(
+            SHA256Checksums.expectedHash(forFilename: "MRUTabs-0.2.0.zip", in: text),
+            "a68291b104ef9a838c0bdae265fef523bab02f75ff531267df30134006950689"
+        )
+        XCTAssertEqual(
+            SHA256Checksums.expectedHash(forFilename: "other.zip", in: text),
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        )
+        XCTAssertNil(SHA256Checksums.expectedHash(forFilename: "missing.zip", in: text))
+
+        let tmpFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mrutabs-sha-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpFile) }
+        try Data("hello world".utf8).write(to: tmpFile)
+
+        // sha256("hello world")
+        XCTAssertEqual(
+            try SHA256Checksums.sha256Hex(of: tmpFile),
+            "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+        )
+    }
+
+    func testUpdateBundleValidator() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("mrutabs-bundle-test-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+
+        let macosxJunk = root.appendingPathComponent("__MACOSX/MRUTabs.app", isDirectory: true)
+        try fm.createDirectory(at: macosxJunk, withIntermediateDirectories: true)
+
+        let appURL = root.appendingPathComponent("MRUTabs (Developer).app", isDirectory: true)
+        let macOSDir = appURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        try fm.createDirectory(at: macOSDir, withIntermediateDirectories: true)
+
+        let plist: [String: Any] = [
+            "CFBundleIdentifier": "com.mrutabs.app.dev",
+            "CFBundleExecutable": "MRUTabsDeveloper",
+            "CFBundleShortVersionString": "9.9.9"
+        ]
+        let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try plistData.write(to: appURL.appendingPathComponent("Contents/Info.plist"))
+
+        let execURL = macOSDir.appendingPathComponent("MRUTabsDeveloper")
+        try Data("#!/bin/sh\n".utf8).write(to: execURL)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: execURL.path)
+
+        XCTAssertEqual(
+            UpdateBundleValidator.findAppBundle(in: root)?.resolvingSymlinksInPath(),
+            appURL.resolvingSymlinksInPath()
+        )
+
+        let validated = try UpdateBundleValidator.validateExtractedApp(
+            at: appURL,
+            expectedBundleIdentifier: "com.mrutabs.app.dev"
+        )
+        XCTAssertEqual(validated.bundleIdentifier, "com.mrutabs.app.dev")
+        XCTAssertEqual(validated.executableName, "MRUTabsDeveloper")
+        XCTAssertEqual(validated.shortVersion, "9.9.9")
+
+        // Rejects mismatched bundle ID (e.g., dev vs production)
+        XCTAssertThrowsError(
+            try UpdateBundleValidator.validateExtractedApp(
+                at: appURL,
+                expectedBundleIdentifier: "com.mrutabs.app"
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? UpdateBundleValidationError,
+                .bundleIdentifierMismatch(expected: "com.mrutabs.app", actual: "com.mrutabs.app.dev")
+            )
+        }
+
+        // Rejects missing executable
+        try fm.removeItem(at: execURL)
+        XCTAssertThrowsError(
+            try UpdateBundleValidator.validateExtractedApp(
+                at: appURL,
+                expectedBundleIdentifier: "com.mrutabs.app.dev"
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? UpdateBundleValidationError,
+                .missingExecutable("MRUTabsDeveloper")
+            )
+        }
+    }
 }

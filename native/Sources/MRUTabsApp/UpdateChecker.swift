@@ -43,13 +43,35 @@ public final class UpdateChecker: ObservableObject {
         settings: AppSettings,
         currentVersion: String = UpdateChecker.bundleShortVersion(),
         session: URLSession = .shared,
-        apiURL: URL = GitHubReleaseParser.latestReleaseAPIURL
+        apiURL: URL = UpdateChecker.defaultAPIURL()
     ) {
         self.settings = settings
         self.currentVersion = currentVersion
         self.session = session
         self.apiURL = apiURL
         self.lastCheckedAt = settings.lastUpdateCheckDate
+    }
+
+    nonisolated public static func defaultAPIURL(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        if let raw = environment["MRUTABS_UPDATE_API_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           let url = URL(string: raw) {
+            return url
+        }
+        return GitHubReleaseParser.latestReleaseAPIURL
+    }
+
+    nonisolated public static func hasCustomFeedOverride(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        if let raw = environment["MRUTABS_UPDATE_API_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           URL(string: raw) != nil {
+            return true
+        }
+        return false
     }
 
     nonisolated public static func bundleShortVersion(bundle: Bundle = .main) -> String {
@@ -79,6 +101,11 @@ public final class UpdateChecker: ObservableObject {
 
     public func startAutomaticChecks() {
         stopAutomaticChecks()
+
+        if Permissions.isDeveloperBuild && !Self.hasCustomFeedOverride() {
+            logger.info("Skipping automatic update checks in Developer build")
+            return
+        }
 
         startupTask = Task { [weak self] in
             let nanos = UInt64(Self.startupDelaySeconds * 1_000_000_000)
