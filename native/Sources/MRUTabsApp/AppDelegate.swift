@@ -423,10 +423,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         updateChecker.markNotified(release.version)
         updateWindowController.show(
             release: release,
-            currentVersion: updateChecker.currentVersion,
-            onSkip: { [weak self] in
-                self?.updateChecker.skipVersion(release.version)
-            }
+            currentVersion: updateChecker.currentVersion
         )
     }
 

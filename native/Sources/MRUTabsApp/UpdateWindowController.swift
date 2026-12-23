@@ -11,13 +11,6 @@ private struct UpdateAvailableView: View {
     let onInstall: () -> Void
     let onCancelInstall: () -> Void
     let onOpenReleasePage: () -> Void
-    let onSkip: () -> Void
-    let onLater: () -> Void
-
-    @State private var copiedBrewCommand = false
-    @State private var showManualOptions = false
-
-    private let brewUpgradeCommand = "brew update && brew upgrade --cask mru-tabs && xattr -cr /Applications/MRUTabs.app"
 
     private var canInstallInApp: Bool {
         release.zipAsset != nil && !isDevBuildBlocked
@@ -30,19 +23,19 @@ private struct UpdateAvailableView: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 44)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("A New Version of \(MRUTabsConstants.appDisplayName) is Available")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(MRUTabsConstants.appDisplayName) \(release.version.description)")
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("\(MRUTabsConstants.appDisplayName) \(release.version.description) is now available — you have \(currentVersion).")
+                    Text("Version \(currentVersion) → \(release.version.description)")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -50,41 +43,34 @@ private struct UpdateAvailableView: View {
             }
 
             if let notes = release.body, !notes.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Release Notes")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-
-                    ScrollView {
-                        Text(notes)
-                            .font(.callout)
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    }
-                    .frame(maxHeight: 110)
-                    .padding(10)
-                    .background(Color(nsColor: .controlBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                    )
+                ScrollView {
+                    Text(notes)
+                        .font(.callout)
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
                 }
+                .frame(maxHeight: 96)
+                .padding(8)
+                .background(Color(nsColor: .controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                )
             }
 
             if isDevBuildBlocked {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "hammer.fill")
                         .foregroundStyle(.secondary)
-                        .font(.callout)
-                    Text("Developer build: in-app install is disabled for production releases. Update via `./scripts/install.sh --dev`, or set `MRUTABS_UPDATE_API_URL` to test local updates.")
+                        .font(.caption)
+                    Text("Developer build: update via `./scripts/install.sh --dev`, or set `MRUTABS_UPDATE_API_URL` to test locally.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(10)
+                .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(nsColor: .controlBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -96,60 +82,10 @@ private struct UpdateAvailableView: View {
 
             installStatusSection
 
-            if !installer.state.isInProgress {
-                DisclosureGroup(isExpanded: $showManualOptions) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Text(brewUpgradeCommand)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .textSelection(.enabled)
-
-                            Spacer(minLength: 4)
-
-                            Button(copiedBrewCommand ? "Copied" : "Copy") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(brewUpgradeCommand, forType: .string)
-                                copiedBrewCommand = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                                    copiedBrewCommand = false
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .fixedSize()
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Color(nsColor: .controlBackgroundColor))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                        )
-
-                        Button("Open Release Page on GitHub…") {
-                            onOpenReleasePage()
-                        }
-                        .buttonStyle(.link)
-                        .controlSize(.small)
-                        .fixedSize()
-                    }
-                    .padding(.top, 6)
-                } label: {
-                    Text("Manual & Homebrew Options")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                }
-            }
-
             actionButtons
         }
-        .padding(20)
-        .frame(width: 480)
+        .padding(16)
+        .frame(width: 390)
     }
 
     @ViewBuilder
@@ -159,9 +95,9 @@ private struct UpdateAvailableView: View {
             EmptyView()
 
         case let .downloading(progress, receivedBytes, totalBytes):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("Downloading \(release.zipAsset?.name ?? "update")…")
+                    Text("Downloading update…")
                         .font(.caption.weight(.medium))
                         .fixedSize()
                     Spacer()
@@ -180,26 +116,26 @@ private struct UpdateAvailableView: View {
             }
 
         case .verifying:
-            progressRow(title: "Verifying SHA-256 checksum…")
+            progressRow(title: "Verifying checksum…")
 
         case .extracting:
-            progressRow(title: "Extracting and verifying app bundle…")
+            progressRow(title: "Extracting update…")
 
         case .installing:
-            progressRow(title: "Installing update and relaunching…")
+            progressRow(title: "Installing and relaunching…")
 
         case let .failed(message):
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
-                    .font(.callout)
+                    .font(.caption)
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
-            .padding(10)
+            .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.red.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -211,7 +147,7 @@ private struct UpdateAvailableView: View {
     }
 
     private func progressRow(title: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.caption.weight(.medium))
                 .fixedSize()
@@ -223,7 +159,7 @@ private struct UpdateAvailableView: View {
     @ViewBuilder
     private var actionButtons: some View {
         if installer.state.isInProgress {
-            HStack(spacing: 8) {
+            HStack {
                 Spacer()
                 if case .downloading = installer.state {
                     Button("Cancel") {
@@ -236,29 +172,17 @@ private struct UpdateAvailableView: View {
             }
         } else {
             HStack(spacing: 8) {
-                Button("Skip This Version") {
-                    onSkip()
-                }
-                .buttonStyle(.bordered)
-                .fixedSize()
-
-                Spacer()
-
-                Button("Later") {
-                    onLater()
-                }
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(.bordered)
-                .fixedSize()
-
                 if canInstallInApp {
-                    if case .failed = installer.state {
-                        Button("Download Manually") {
-                            onOpenReleasePage()
-                        }
-                        .buttonStyle(.bordered)
-                        .fixedSize()
+                    Button("GitHub Release") {
+                        onOpenReleasePage()
+                    }
+                    .buttonStyle(.link)
+                    .controlSize(.small)
+                    .fixedSize()
 
+                    Spacer()
+
+                    if case .failed = installer.state {
                         Button("Retry") {
                             onInstall()
                         }
@@ -274,6 +198,8 @@ private struct UpdateAvailableView: View {
                         .fixedSize()
                     }
                 } else {
+                    Spacer()
+
                     Button("Download Release") {
                         onOpenReleasePage()
                     }
@@ -312,8 +238,7 @@ public final class UpdateWindowController: NSObject, NSWindowDelegate {
 
     public func show(
         release: AppRelease,
-        currentVersion: String,
-        onSkip: @escaping () -> Void
+        currentVersion: String
     ) {
         NSApp.setActivationPolicy(.regular)
 
@@ -336,13 +261,6 @@ public final class UpdateWindowController: NSObject, NSWindowDelegate {
             },
             onOpenReleasePage: { [weak self] in
                 NSWorkspace.shared.open(release.htmlURL)
-                self?.close()
-            },
-            onSkip: { [weak self] in
-                onSkip()
-                self?.close()
-            },
-            onLater: { [weak self] in
                 self?.close()
             }
         )
